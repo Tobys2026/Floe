@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AppAudioClipper/AppAudioClipper.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AppAudioClipper.Runner/AppAudioClipper.Runner.csproj" />
+    <Project Path="tests/AppAudioClipper.Tests/AppAudioClipper.Tests.csproj" />
+  </Folder>
+</Solution>

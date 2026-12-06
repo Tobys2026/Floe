@@ -1,0 +1,6 @@
+bin/
+obj/
+.vs/
+*_wpftmp.csproj
+publish/
+.claude/settings.local.json

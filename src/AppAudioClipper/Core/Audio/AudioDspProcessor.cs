@@ -36,6 +36,8 @@ public class MeterEventArgs : EventArgs
     public float DbfsRight { get; }
     public float PeakDbLeft { get; }
     public float PeakDbRight { get; }
+    /// <summary>How much audio these levels cover.</summary>
+    public int DurationMs { get; init; }
 
     public MeterEventArgs(float dbfs, float peakDb, float dbfsLeft = -96.0f, float dbfsRight = -96.0f, float peakDbLeft = -96.0f, float peakDbRight = -96.0f)
     {
@@ -250,7 +252,10 @@ public class AudioDspProcessor : IDisposable
             peakDbR = peakCombined;
         }
 
-        MeterUpdated?.Invoke(this, new MeterEventArgs(dbfsCombined, peakCombined, dbfsL, dbfsR, peakDbL, peakDbR));
+        MeterUpdated?.Invoke(this, new MeterEventArgs(dbfsCombined, peakCombined, dbfsL, dbfsR, peakDbL, peakDbR)
+        {
+            DurationMs = (int)((long)(count / channels) * 1000L / sampleRate)
+        });
 
         if (MeterOnly) return;
 

@@ -41,6 +41,7 @@ public partial class MainViewModel : ObservableObject
     private readonly DispatcherTimer _sessionTimer;
 
     private AudioDspProcessor? _dspProcessor;
+    private Action? _detachTimeline;
     private ProcessLoopbackCapture? _captureEngine;
     private string _currentSessionDir = string.Empty;
     private string _monitorDir = string.Empty;
@@ -64,10 +65,82 @@ public partial class MainViewModel : ObservableObject
     private AudioProcessInfo? _selectedProcess;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsVoicePreset), nameof(IsMusicPreset), nameof(SettingsSummary))]
     private float _silenceThresholdDb = -45.0f;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsVoicePreset), nameof(IsMusicPreset), nameof(SettingsSummary))]
     private float _maxSilenceDurationSeconds = 2.0f;
+
+    [ObservableProperty]
+    private bool _isSettingsOpen;
+
+    /// <summary>Levels drawn by the live timeline; a fresh one for every recording or level test.</summary>
+    [ObservableProperty]
+    private LevelHistory _timelineHistory = new();
+
+    public bool IsTimelineRunning => IsSessionActive || IsMonitoringOnly;
+
+    /// <summary>The app being recorded, whatever happens to the picker's selection.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RecordingTitle))]
+    private AudioProcessInfo? _recordingSource;
+
+    /// <summary>The source's window title, unless it only repeats the song shown under it (Spotify does that).</summary>
+    public string RecordingTitle =>
+        RecordingSource?.WindowTitle is { } title && title != NowPlayingText ? title : string.Empty;
+
+    private static (float Threshold, float Gap, bool Songs) Preset(bool music) =>
+        music ? (-50.0f, 2.0f, true) : (-45.0f, 1.0f, false);
+
+    private bool MatchesPreset(bool music)
+    {
+        var p = Preset(music);
+        // Song detection can't change mid-recording, so it doesn't count then
+        return Math.Abs(SilenceThresholdDb - p.Threshold) < 0.05f && Math.Abs(MaxSilenceDurationSeconds - p.Gap) < 0.05f
+               && (IsSessionActive || UseTrackDetection == p.Songs);
+    }
+
+    public bool IsVoicePreset => MatchesPreset(false);
+    public bool IsMusicPreset => MatchesPreset(true);
+
+    public string SettingsSummary =>
+        $"{SilenceThresholdDb:0} dB  ·  {MaxSilenceDurationSeconds:0.0} s gap{(UseTrackDetection ? "  ·  by song" : string.Empty)}";
+
+    /// <summary>The clip shown in the editor.</summary>
+    [ObservableProperty]
+    private CapturedClipViewModel? _selectedClip;
+
+    partial void OnSelectedClipChanged(CapturedClipViewModel? oldValue, CapturedClipViewModel? newValue)
+    {
+        if (oldValue != null)
+        {
+            oldValue.IsSelected = false;
+            oldValue.Stop(); // never leave a clip playing that is no longer on show
+        }
+        if (newValue != null) newValue.IsSelected = true;
+    }
+
+    partial void OnIsReviewingChanged(bool value)
+    {
+        if (value) SelectedClip ??= Clips.FirstOrDefault();
+        else foreach (var clip in Clips) clip.Stop();
+    }
+
+    public bool HasTickedClips => Clips.Any(c => c.SelectedForExport);
+
+    private void RefreshExportButton()
+    {
+        OnPropertyChanged(nameof(ExportButtonText));
+        OnPropertyChanged(nameof(HasTickedClips));
+    }
+
+    public string ExportButtonText => Clips.Count(c => c.SelectedForExport) switch
+    {
+        0 => "Export clips",
+        1 => "Export 1 clip",
+        var n => $"Export {n} clips"
+    };
 
     [ObservableProperty]
     private float _currentDbfs = -96.0f;
@@ -110,9 +183,11 @@ public partial class MainViewModel : ObservableObject
     private Brush _signalStatusColor = SlateBrush;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsVoicePreset), nameof(IsMusicPreset), nameof(SettingsSummary))]
     private bool _useTrackDetection = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RecordingTitle))]
     private string _nowPlayingText = string.Empty;
 
     [ObservableProperty]
@@ -123,6 +198,9 @@ public partial class MainViewModel : ObservableObject
     partial void OnIsSessionActiveChanged(bool value)
     {
         OnPropertyChanged(nameof(IsNotSessionActive));
+        OnPropertyChanged(nameof(IsTimelineRunning));
+        OnPropertyChanged(nameof(IsVoicePreset));
+        OnPropertyChanged(nameof(IsMusicPreset));
         // Stop the PC sleeping mid-recording. Per thread, and this always runs on the UI thread.
         SetThreadExecutionState(value ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED : ES_CONTINUOUS);
     }
@@ -199,11 +277,10 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void ApplyPreset(string preset)
     {
-        bool music = preset == "Music";
-        SilenceThresholdDb = music ? -50.0f : -45.0f;
-        MaxSilenceDurationSeconds = music ? 2.0f : 1.0f;
-        if (!IsSessionActive) UseTrackDetection = music;
-        StatusMessage = $"{preset} settings applied.";
+        var p = Preset(preset == "Music");
+        SilenceThresholdDb = p.Threshold;
+        MaxSilenceDurationSeconds = p.Gap;
+        if (!IsSessionActive) UseTrackDetection = p.Songs;
     }
 
     [RelayCommand]
@@ -233,6 +310,7 @@ public partial class MainViewModel : ObservableObject
     private TrackMonitor? _trackMonitor;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTimelineRunning))]
     private bool _isMonitoringOnly;
 
     [ObservableProperty]
@@ -242,7 +320,7 @@ public partial class MainViewModel : ObservableObject
     private bool _isReviewing;
 
     [ObservableProperty]
-    private string _stateBadgeText = "READY";
+    private string _stateBadgeText = "Ready";
 
     [ObservableProperty]
     private Brush _stateBadgeColor = DarkSlateBrush;
@@ -265,7 +343,7 @@ public partial class MainViewModel : ObservableObject
     private string _exportDirectory = string.Empty;
 
     [ObservableProperty]
-    private string _statusMessage = "Ready";
+    private string _statusMessage = string.Empty;
 
     /// <summary>True while clips are being copied; anything that deletes temp files is blocked meanwhile.</summary>
     [ObservableProperty]
@@ -277,6 +355,8 @@ public partial class MainViewModel : ObservableObject
 
     public MainViewModel()
     {
+        Clips.CollectionChanged += (_, _) => RefreshExportButton();
+
         string defaultMusicDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
             "Floe");
@@ -332,9 +412,11 @@ public partial class MainViewModel : ObservableObject
 
     private async Task RefreshWindowTitlesAsync()
     {
-        if (IsSessionActive || AvailableProcesses.Count == 0) return;
-
-        var snapshot = AvailableProcesses.ToList();
+        // While recording only the header card's title matters
+        var snapshot = IsSessionActive && RecordingSource != null
+            ? new List<AudioProcessInfo> { RecordingSource }
+            : AvailableProcesses.ToList();
+        if (snapshot.Count == 0) return;
         var titles = await Task.Run(() =>
         {
             var map = new Dictionary<uint, string>();
@@ -358,6 +440,7 @@ public partial class MainViewModel : ObservableObject
                 info.WindowTitle = title;
             }
         }
+        OnPropertyChanged(nameof(RecordingTitle));
     }
 
     /// <summary>
@@ -445,7 +528,6 @@ public partial class MainViewModel : ObservableObject
                                   ?? AvailableProcesses.FirstOrDefault();
             }
 
-            StatusMessage = $"Found {AvailableProcesses.Count} running application(s).";
         }
         catch (Exception ex)
         {
@@ -503,6 +585,8 @@ public partial class MainViewModel : ObservableObject
             _dspProcessor.MeterUpdated += OnMeterUpdated;
             _dspProcessor.StateChanged += OnStateChanged;
             _dspProcessor.ClipCreated += OnClipCreated;
+            var history = new LevelHistory();
+            _detachTimeline = history.Follow(_dspProcessor);
 
             // 2b. Optional: follow the app's "now playing" info to split and name clips per song
             if (UseTrackDetection)
@@ -527,11 +611,13 @@ public partial class MainViewModel : ObservableObject
             _sessionClock.Restart();
             UpdateSessionElapsed();
             _sessionTimer.Start();
-            IsSessionActive = true;
+            RecordingSource = target;
+            TimelineHistory = history;
             IsReviewing = false;
-            StateBadgeText = "WAITING FOR AUDIO";
+            IsSessionActive = true;
+            StateBadgeText = "Waiting for audio";
             StateBadgeColor = CornflowerBrush;
-            StatusMessage = $"Recording audio from {target.DisplayName}...";
+            StatusMessage = string.Empty;
             App.Log($"Recording started: {target.ProcessName}");
             WarnIfDiskLow();
         }
@@ -579,6 +665,7 @@ public partial class MainViewModel : ObservableObject
     private void ClearClips()
     {
         ClearUndo();
+        SelectedClip = null;
         foreach (var clip in Clips)
         {
             clip.Release(); // closes the file so the folder can be deleted
@@ -657,7 +744,7 @@ public partial class MainViewModel : ObservableObject
         IsSessionActive = false;
         SilentSourceText = string.Empty;
         ResetMeters();
-        StateBadgeText = "SESSION ENDED";
+        StateBadgeText = "Session ended";
         StateBadgeColor = DarkSlateBrush;
         NowPlayingText = string.Empty;
 
@@ -665,7 +752,7 @@ public partial class MainViewModel : ObservableObject
 
         // Switch to Review View
         IsReviewing = true;
-        StatusMessage = "Session stopped. Ready for review.";
+        StatusMessage = string.Empty;
     }
 
     /// <summary>
@@ -682,7 +769,9 @@ public partial class MainViewModel : ObservableObject
         _trackMonitor = null;
 
         // Detach live UI feeds first so late meter/state events can't overwrite the final UI state.
-        // ClipCreated stays attached so the final in-progress clip is still delivered by the flush.
+        // ClipCreated and the timeline stay attached: the flush delivers or discards the clip in progress.
+        var detachTimeline = _detachTimeline;
+        _detachTimeline = null;
         if (dsp != null)
         {
             dsp.MeterUpdated -= OnMeterUpdated;
@@ -700,6 +789,7 @@ public partial class MainViewModel : ObservableObject
         try { engine?.Dispose(); } catch (Exception ex) { App.Log($"Capture engine dispose failed: {ex.Message}"); }
         try { dsp?.Dispose(); } catch (Exception ex) { App.Log($"DSP dispose failed: {ex.Message}"); }
 
+        detachTimeline?.Invoke();
         if (dsp != null)
         {
             dsp.ClipCreated -= OnClipCreated;
@@ -825,14 +915,17 @@ public partial class MainViewModel : ObservableObject
             };
 
             _dspProcessor.MeterUpdated += OnMeterUpdated;
+            var history = new LevelHistory();
+            _detachTimeline = history.Follow(_dspProcessor);
             _captureEngine = new ProcessLoopbackCapture(target.Pid, _dspProcessor);
             _captureEngine.CaptureError += OnCaptureError;
             await _captureEngine.StartAsync();
 
+            TimelineHistory = history;
             IsMonitoringOnly = true;
             RememberCapturedApp(target);
             _sessionTimer.Start();
-            StatusMessage = $"Live monitoring audio from {target.DisplayName}...";
+            StatusMessage = string.Empty;
         }
         catch (Exception ex)
         {
@@ -854,7 +947,7 @@ public partial class MainViewModel : ObservableObject
 
         IsMonitoringOnly = false;
         ResetMeters();
-        StatusMessage = "Ready";
+        StatusMessage = string.Empty;
     }
 
     /// <summary>Asks before closing if that would throw away recordings. Returns false to keep the window open.</summary>
@@ -991,16 +1084,16 @@ public partial class MainViewModel : ObservableObject
         switch (e.State)
         {
             case DspState.Idle:
-                StateBadgeText = "WAITING FOR AUDIO";
+                StateBadgeText = "Waiting for audio";
                 StateBadgeColor = SkyBrush;
                 break;
             case DspState.Recording:
-                StateBadgeText = $"RECORDING CLIP #{e.ClipIndex}";
+                StateBadgeText = $"Recording clip {e.ClipIndex}";
                 StateBadgeColor = RoseBrush;
                 break;
             case DspState.SilenceWatch:
                 float maxSilence = e.MaxSilenceSeconds > 0 ? e.MaxSilenceSeconds : MaxSilenceDurationSeconds;
-                StateBadgeText = $"SILENCE GAP ({e.SilenceElapsedSeconds:F1}s / {maxSilence:F1}s)";
+                StateBadgeText = $"Silence {e.SilenceElapsedSeconds:F1} / {maxSilence:F1} s";
                 StateBadgeColor = AmberBrush;
                 break;
         }
@@ -1017,11 +1110,20 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
-    private void AddClipViewModel(CapturedClip clip) => Clips.Add(CreateClipViewModel(clip));
+    private void AddClipViewModel(CapturedClip clip)
+    {
+        var vm = CreateClipViewModel(clip);
+        Clips.Add(vm);
+        if (IsReviewing) SelectedClip ??= vm; // the last clip can arrive after the view opened
+    }
 
     private CapturedClipViewModel CreateClipViewModel(CapturedClip clip)
     {
         var vm = new CapturedClipViewModel(clip);
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CapturedClipViewModel.SelectedForExport)) RefreshExportButton();
+        };
         vm.PlaybackRequested += (_, _) =>
         {
             // Stop other clips when one starts playing
@@ -1169,7 +1271,8 @@ public partial class MainViewModel : ObservableObject
         CleanupRecoveredDirs();
 
         IsReviewing = false;
-        StateBadgeText = "READY";
+        TimelineHistory = new LevelHistory();
+        StateBadgeText = "Ready";
         StateBadgeColor = GrayBrush;
         StatusMessage = "Session discarded.";
     }
@@ -1183,16 +1286,12 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void ReturnToDashboard()
     {
-        foreach (var clip in Clips)
-        {
-            clip.Stop();
-        }
         IsReviewing = false;
 
         // Don't clobber the live badge while a recording is in progress
         if (!IsSessionActive)
         {
-            StateBadgeText = "READY";
+            StateBadgeText = "Ready";
             StateBadgeColor = GrayBrush;
         }
     }

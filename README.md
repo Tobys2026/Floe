@@ -10,7 +10,7 @@
 
 - **Per-Application Audio Loopback:** Captures audio from a specific running application using Windows 10/11 `ActivateAudioInterfaceAsync` (`AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS`). Audio from other applications or system sounds is excluded.
 - **Process & Audio Session Discovery:** Automatically enumerates running applications and prioritizes those currently playing sound.
-- **Real-Time VU Meter & Threshold Marker:** Live dBFS level meter with a visual indicator showing the configurable silence threshold.
+- **Live Timeline & Level Meter:** A scrolling waveform shows clips being cut as you record, with a draggable silence threshold, above a stereo dBFS meter.
 - **Dynamic State Indicator:** Real-time status badge (`WAITING FOR AUDIO`, `RECORDING CLIP #N`, `SILENCE DETECTED`).
 - **Zero Transient Clipping (200ms Pre-Roll):** Circular ring buffer ensures the initial transient attack of sounds is never clipped.
 - **Reverb Tail Preservation & Auto-Trimming:** Retains 200ms of natural decay while automatically trimming the trailing 1800ms of silence on split.
@@ -18,7 +18,7 @@
 - **Song-Aware Splitting & Naming:** Follows the app's Windows media session (Spotify, YouTube in Chrome/Edge, etc.) to split on every track change - even with no silence between songs - and name clips "Artist - Title". While a track is known, plain silence needs 10 s to split, so quiet passages don't chop songs. Clips that start or end mid-song are marked "(partial)".
 - **Crash Safety:** Warns before closing or starting a new session with unexported clips, never deletes the previous session until the new capture is live, and offers to recover clips left behind by a crash (clips that were already exported aren't offered again). Only one copy of the app runs at a time; launching it again brings the open window to the front. If the disk fills up mid-recording, the audio captured so far is kept as a clip and the session stops cleanly.
 - **Remembers Your Settings:** Silence threshold, silence length, song detection, name prefix and export folder are saved to `%LocalAppData%\AppAudioClipper\settings.json`.
-- **Clip Editing with Undo:** Click a waveform to play from there, then trim, split or merge at the playhead. Delete, bulk rename and edits can all be undone (`Ctrl+Z`).
+- **Clip Editing with Undo:** Select a clip to edit it in a large waveform below the list: drag the trim handles (or press `[` / `]` at the playhead), split or merge. Delete, bulk rename and edits can all be undone (`Ctrl+Z`).
 - **Export Formats:** WAV (16 or 24-bit), FLAC and MP3 using the encoders built into Windows; MP3 and FLAC are tagged with artist and title.
 - **Hotkeys and Tray:** `Ctrl+Shift+F9` starts or stops and `Ctrl+Shift+F10` splits, from any app. Press `F1` in the app for all shortcuts.
 - **Closed-App Warning:** If the recorded app exits, recording stops with a banner explaining why. The PC is kept awake while recording.

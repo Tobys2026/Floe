@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -40,17 +39,13 @@ public partial class CapturedClipViewModel : ObservableObject
     [ObservableProperty]
     private bool _isExported;
 
+    /// <summary>Shown in the editor. Set by the main view model only.</summary>
+    [ObservableProperty]
+    private bool _isSelected;
+
     /// <summary>Playhead, 0..1 of the clip. Playback starts here and edits cut here.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CursorOffset), nameof(HasCursor), nameof(CursorText))]
     private double _cursorFraction;
-
-    /// <summary>On-screen width of the mini waveform (64 bars of 2 px with 0.6 px margins).</summary>
-    public const double WaveformWidth = 204.8;
-
-    public double CursorOffset => CursorFraction * WaveformWidth;
-    public bool HasCursor => CursorFraction > 0;
-    public string CursorText => TimeSpan.FromMilliseconds(CursorFraction * DurationMs).ToString(@"m\:ss\.f");
 
     private DispatcherTimer? _cursorTimer;
 
@@ -69,8 +64,6 @@ public partial class CapturedClipViewModel : ObservableObject
     public float PeakDb => Model.PeakDb;
     public float[] WaveformPeaks => Model.WaveformPeaks;
 
-    public IReadOnlyList<double> WaveformHeights { get; }
-
     public event EventHandler? PlaybackRequested;
     public event EventHandler? DeleteRequested;
     public event EventHandler<ClipEdit>? EditRequested;
@@ -80,21 +73,6 @@ public partial class CapturedClipViewModel : ObservableObject
         _model = model;
         _customName = model.CustomName;
         _selectedForExport = model.SelectedForExport;
-
-        // Generate height list (2.0 to 24.0 pixels) for mini waveform visual
-        var heights = new List<double>();
-        if (model.WaveformPeaks != null && model.WaveformPeaks.Length > 0)
-        {
-            foreach (var p in model.WaveformPeaks)
-            {
-                heights.Add(Math.Max(2.0, p * 24.0));
-            }
-        }
-        else
-        {
-            for (int i = 0; i < 48; i++) heights.Add(2.0);
-        }
-        WaveformHeights = heights;
     }
 
     partial void OnCustomNameChanged(string value)

@@ -114,6 +114,53 @@ public class LevelHistoryTests
     }
 
     [Fact]
+    public void Follow_KeepsTheSameClipCountAsTheProcessor_AcrossEveryKindOfSplit()
+    {
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aac_follow_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var h = new LevelHistory();
+            var dsp = new AudioDspProcessor(dir) { MaxSilenceDurationMs = 500 };
+            int created = 0;
+            dsp.ClipCreated += (_, _) => created++;
+            var detach = h.Follow(dsp);
+
+            var loud = Enumerable.Repeat(0.5f, 960).ToArray(); // 10 ms
+            var quiet = new float[960];
+            void Feed(float[] chunk, int ms)
+            {
+                for (int t = 0; t < ms; t += 10) dsp.ProcessChunk(chunk, 0, chunk.Length, 48000, 2);
+            }
+            void Same(int expected) => Assert.Equal((expected, expected), (created, h.ClipCount));
+
+            Feed(loud, 1000); Feed(quiet, 700);             // silence split
+            Same(1);
+            Feed(loud, 50); Feed(quiet, 700);               // blip, thrown away
+            Same(1);
+            Feed(loud, 1000); dsp.SplitNow();               // split by hand while sound goes on
+            Same(2);
+            dsp.NotifyTrackChanged("one");
+            Feed(loud, 2000); dsp.NotifyTrackChanged("two"); // split by a track change
+            Same(3);
+            Feed(loud, 100); dsp.SplitNow();                // too short to keep
+            Same(3);
+            dsp.NotifyTrackChanged(null);
+            Feed(quiet, 100); Feed(loud, 50);
+            Feed(quiet, 20); dsp.FlushAndStop();            // stop with a blip in progress
+            Same(3);
+
+            detach();
+            Feed(loud, 1000);
+            Assert.Equal(3, h.ClipCount);
+            dsp.Dispose();
+        }
+        finally
+        {
+            try { System.IO.Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
     public void Add_DoesNotAllocate()
     {
         var h = new LevelHistory();

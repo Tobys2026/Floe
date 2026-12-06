@@ -177,7 +177,8 @@ public partial class MainWindow
         }
 
         if (Keyboard.Modifiers != ModifierKeys.Control || Vm is not { IsReviewing: true }) return;
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is not CapturedClipViewModel clip) return;
+        // The focused clip, else the one in the editor
+        if (((e.OriginalSource as FrameworkElement)?.DataContext as CapturedClipViewModel ?? Vm.SelectedClip) is not { } clip) return;
 
         if (e.Key == Key.Space)
         {
@@ -195,18 +196,37 @@ public partial class MainWindow
 
     private void Waveform_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: CapturedClipViewModel clip } element)
+        if (sender is FrameworkElement { DataContext: CapturedClipViewModel clip, ActualWidth: > 0 } element)
         {
-            clip.SeekAndPlay(e.GetPosition(element).X / CapturedClipViewModel.WaveformWidth);
+            clip.SeekAndPlay(e.GetPosition(element).X / element.ActualWidth);
         }
     }
 
-    private void ClipMenu_Click(object sender, RoutedEventArgs e)
+    // Selection follows focus and clicks anywhere in a row
+    private void ClipRow_Selected(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { ContextMenu: { } menu } button) return;
-        menu.DataContext = button.DataContext;
-        menu.PlacementTarget = button;
-        menu.IsOpen = true;
+        if (sender is FrameworkElement { DataContext: CapturedClipViewModel clip } && Vm is { } vm) vm.SelectedClip = clip;
+    }
+
+    /// <summary>
+    /// Keeps the selected row on screen. When an edit or undo moves the selection, focus in the list goes with it,
+    /// so it is never lost with a removed row or left on a different clip from the editor's.
+    /// </summary>
+    private void RevealSelectedClip()
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (Vm is not { IsReviewing: true, SelectedClip: { } clip }) return;
+            if (ClipList.ItemContainerGenerator.ContainerFromItem(clip) is not FrameworkElement row) return;
+            // Not mid-click: scrolling would move the button out from under the pointer
+            if (Mouse.LeftButton != MouseButtonState.Pressed) row.BringIntoView();
+
+            var focused = Keyboard.FocusedElement;
+            if (focused is null || focused == this || (ClipList.IsKeyboardFocusWithin && !row.IsKeyboardFocusWithin))
+            {
+                FindVisualChildren<Button>(row).FirstOrDefault()?.Focus();
+            }
+        }, System.Windows.Threading.DispatcherPriority.Input);
     }
 
     private void About_Click(object sender, RoutedEventArgs e) => ShowAbout();

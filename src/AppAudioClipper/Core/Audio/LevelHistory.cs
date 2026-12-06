@@ -38,6 +38,39 @@ public sealed class LevelHistory
     /// <summary>Clips started since the last Clear (also the number of the latest one).</summary>
     public int ClipCount { get { lock (_lock) return _clipCount; } }
 
+    /// <summary>
+    /// Feeds this history from a processor, on its own threads, so clip numbers match the clips it creates.
+    /// Run the returned action to detach, after the processor's final flush (which can still discard a clip).
+    /// </summary>
+    public Action Follow(AudioDspProcessor dsp)
+    {
+        // Meter events are raised outside the processor's lock; without this, a split from another thread
+        // could land between reading the state and storing it, and open a clip that doesn't exist
+        var gate = new object();
+        void OnMeter(object? sender, MeterEventArgs e)
+        {
+            lock (gate) Add(e.Dbfs, e.DurationMs, dsp.State != DspState.Idle);
+        }
+        void OnState(object? sender, DspStateEventArgs e)
+        {
+            if (e.State != DspState.Idle) return;
+            lock (gate)
+            {
+                // The processor takes its number back when it throws a clip away
+                if (dsp.CurrentClipIndex < ClipCount) DiscardClip();
+                else Cut();
+            }
+        }
+
+        dsp.MeterUpdated += OnMeter;
+        dsp.StateChanged += OnState;
+        return () =>
+        {
+            dsp.MeterUpdated -= OnMeter;
+            dsp.StateChanged -= OnState;
+        };
+    }
+
     public void Add(float rmsDbfs, int durationMs, bool inClip)
     {
         if (float.IsNaN(rmsDbfs)) rmsDbfs = FloorDb;

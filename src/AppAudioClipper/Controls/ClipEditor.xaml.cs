@@ -93,10 +93,10 @@ public partial class ClipEditor : UserControl
             Wave.Waveform = waveform;
             LoadText.Visibility = Visibility.Collapsed;
             var f = waveform.Format;
-            string channels = f.Channels switch { 1 => "MONO", 2 => "STEREO", _ => $"{f.Channels} CH" };
-            string peak = waveform.Peak > 0 ? $"PEAK {20 * Math.Log10(waveform.Peak):0.0} dB" : "SILENT";
+            string channels = f.Channels switch { 1 => "mono", 2 => "stereo", _ => $"{f.Channels} ch" };
+            string peak = waveform.Peak > 0 ? $"Peak {20 * Math.Log10(waveform.Peak):0.0} dB" : "Silent";
             // Peak first: it is what survives when a narrow editor trims this line
-            FormatText.Text = $"{peak} · {f.SampleRate / 1000.0:0.#} kHz · {f.Bits}-BIT · {channels}";
+            FormatText.Text = $"{peak} · {f.SampleRate / 1000.0:0.#} kHz · {f.Bits}-bit {channels}";
             FormatText.ToolTip = FormatText.Text;
         }
         catch (OperationCanceledException) { }
@@ -155,7 +155,7 @@ public partial class ClipEditor : UserControl
         PlaceHandles();
 
         bool trimmed = IsTrimmed;
-        RangeText.Text = trimmed ? $"{Time(_startMs)} – {Time(_endMs)}" : "LENGTH";
+        RangeText.Text = trimmed ? $"{Time(_startMs)} – {Time(_endMs)}" : "Length";
         LengthText.Text = Time(_endMs - _startMs);
         LengthText.SetResourceReference(TextBlock.ForegroundProperty, trimmed ? "AccentBrush" : "PrimaryTextBrush");
         ApplyButton.IsEnabled = trimmed;
@@ -294,6 +294,11 @@ public partial class ClipEditor : UserControl
         else if (e.Key == Key.Escape && IsTrimmed)
         {
             ResetTrim();
+            e.Handled = true;
+        }
+        else if (e.Key is Key.OemOpenBrackets or Key.OemCloseBrackets)
+        {
+            MoveHandle(e.Key == Key.OemOpenBrackets ? StartHandle : EndHandle, (long)Math.Round(_clip.CursorFraction * Duration));
             e.Handled = true;
         }
     }

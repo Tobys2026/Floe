@@ -14,7 +14,7 @@
 
             <Border Style="{StaticResource PanelStyle}" Padding="16,14">
                 <StackPanel>
-                    <TextBlock Text="KEYBOARD SHORTCUTS" Style="{StaticResource MicroLabel}" Margin="0,0,0,6" />
+                    <TextBlock Text="Keyboard shortcuts" Style="{StaticResource MicroLabel}" Margin="0,0,0,6" />
                     <Grid>
                         <Grid.Resources>
                             <Style TargetType="TextBlock">
@@ -27,6 +27,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -52,6 +53,8 @@
                         <TextBlock Grid.Row="6" Grid.Column="1" Text="Delete the focused clip (outside the name box)" />
                         <TextBlock Grid.Row="7" Text="Enter / ↓ / ↑" Foreground="{StaticResource AccentBrush}" />
                         <TextBlock Grid.Row="7" Grid.Column="1" Text="Move between clip names" />
+                        <TextBlock Grid.Row="8" Text="[ / ]" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Grid.Row="8" Grid.Column="1" Text="Trim start or end to the playhead (in the editor)" />
                     </Grid>
                 </StackPanel>
             </Border>

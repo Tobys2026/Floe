@@ -271,7 +271,7 @@ public sealed class LiveTimeline : FrameworkElement
     // ==================== DRAWING ====================
 
     protected override Size MeasureOverride(Size availableSize) =>
-        new(0, Math.Min(140, availableSize.Height));
+        new(0, Math.Min(90, availableSize.Height));
 
     protected override void OnRender(DrawingContext dc)
     {

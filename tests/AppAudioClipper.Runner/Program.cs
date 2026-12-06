@@ -88,6 +88,9 @@ class Program
 
             Console.WriteLine("Instantiating MainWindow...");
             var window = new MainWindow();
+            // The runner must never scan (or delete) recoverable sessions
+            typeof(MainWindow).GetField("_recoveryChecked",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(window, true);
             Console.WriteLine("Calling window.Show()...");
             window.Show();
             Assert(window.IsVisible, "Main window shows");
@@ -171,6 +174,8 @@ class Program
             Assert(vm.Clips[0].TempFilePath == first && !vm.CanUndo, "Range trim is a single undo step");
             vm.Clips[0].TrimToRange(0, vm.Clips[0].DurationMs + 1);
             Assert(vm.Clips[0].TempFilePath == first && !vm.CanUndo, "Range trim of the whole clip does nothing");
+
+            TestSelection(vm);
         }
         finally
         {
@@ -180,6 +185,75 @@ class Program
             vm.IsReviewing = false;
             try { Directory.Delete(dir, true); } catch { }
         }
+    }
+
+    /// <summary>The editor follows SelectedClip, so it must never be left on a clip that isn't in the list.</summary>
+    static void TestSelection(ViewModels.MainViewModel vm)
+    {
+        bool Selected(ViewModels.CapturedClipViewModel clip) =>
+            vm.SelectedClip == clip && clip.IsSelected && vm.Clips.Count(c => c.IsSelected) == 1;
+
+        vm.IsReviewing = false;
+        vm.SelectedClip = null;
+        vm.IsReviewing = true;
+        var a = vm.Clips[0];
+        var b = vm.Clips[1];
+        Assert(Selected(a), "Opening Review selects the first clip");
+
+        a.IsPlaying = true;
+        vm.SelectedClip = b;
+        Assert(!a.IsPlaying && Selected(b), "Selecting another clip stops the old one");
+        b.IsPlaying = true;
+        vm.ReturnToDashboard();
+        Assert(!b.IsPlaying, "Leaving Review stops playback");
+        vm.ShowReview();
+
+        vm.SelectedClip = a;
+        a.Delete();
+        Assert(Selected(b), "Deleting the selected clip selects its neighbour");
+        vm.Undo();
+        Assert(Selected(a), "Undoing a delete selects the restored clip");
+        b.Delete();
+        Assert(Selected(a), "Deleting another clip keeps the selection");
+        vm.Undo();
+
+        vm.SelectedClip = a;
+        a.CursorFraction = 0.5;
+        a.Edit(ViewModels.ClipEdit.Split);
+        var piece = vm.Clips[0];
+        Assert(piece != a && Selected(piece), "Split selects the first new piece");
+        piece.Edit(ViewModels.ClipEdit.MergeWithNext);
+        var merged = vm.Clips[0];
+        Assert(merged != piece && Selected(merged), "Merge selects the merged clip");
+        vm.Undo();
+        Assert(Selected(piece), "Undoing a merge selects the first restored piece");
+        vm.Undo();
+        Assert(Selected(a), "Undoing a split selects the original");
+        a.TrimToRange(250, 750);
+        Assert(vm.Clips[0] != a && Selected(vm.Clips[0]), "Trim selects the trimmed clip");
+        vm.Undo();
+        Assert(Selected(a), "Undoing a trim selects the original");
+
+        b.Delete();
+        a.Delete();
+        Assert(vm.SelectedClip == null, "Deleting every clip clears the selection");
+        Assert(!vm.HasTickedClips && vm.ExportButtonText == "Export clips", "Export button is off with nothing to export");
+        vm.Undo();
+        vm.Undo();
+        Assert(vm.SelectedClip != null && vm.Clips.Contains(vm.SelectedClip), "Undo after that selects a listed clip");
+        Assert(vm.ExportButtonText == "Export 2 clips", "Export button counts ticked clips", vm.ExportButtonText);
+        vm.Clips[0].SelectedForExport = false;
+        Assert(vm.ExportButtonText == "Export 1 clip", "Export button follows the ticks", vm.ExportButtonText);
+        vm.Clips[0].SelectedForExport = true;
+
+        var (threshold, gap, songs) = (vm.SilenceThresholdDb, vm.MaxSilenceDurationSeconds, vm.UseTrackDetection);
+        vm.ApplyPreset("Voice");
+        Assert(vm.IsVoicePreset && !vm.IsMusicPreset, "Voice preset shows as active");
+        vm.ApplyPreset("Music");
+        Assert(vm.IsMusicPreset && !vm.IsVoicePreset, "Music preset shows as active");
+        vm.SilenceThresholdDb -= 3;
+        Assert(!vm.IsMusicPreset && !vm.IsVoicePreset, "A hand-changed value leaves no preset active");
+        (vm.SilenceThresholdDb, vm.MaxSilenceDurationSeconds, vm.UseTrackDetection) = (threshold, gap, songs);
     }
 
     static void TestSignalMath()

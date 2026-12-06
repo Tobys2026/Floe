@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -74,6 +75,7 @@ public partial class MainWindow : Window
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.IsSessionActive)) UpdateRecordingOverlay();
+        else if (e.PropertyName is nameof(MainViewModel.SelectedClip) or nameof(MainViewModel.IsReviewing)) RevealSelectedClip();
     }
 
     private void UpdateRecordingOverlay()

@@ -151,7 +151,7 @@
                                 Margin="4,0,0,0" Click="Reset_Click" ToolTip="Reset trim handles (Esc)"
                                 AutomationProperties.Name="Reset trim handles" />
                         <Button x:Name="ApplyButton" Style="{StaticResource ApplyTrimButton}" Content="Apply trim" Click="Apply_Click"
-                                ToolTip="Keep only the selected part (undo with Ctrl+Z)" AutomationProperties.Name="Apply trim" />
+                                ToolTip="Keep only the selected part (undo with Ctrl+Z). Press [ or ] to move a handle to the playhead." AutomationProperties.Name="Apply trim" />
                         <Button x:Name="SplitButton" Style="{StaticResource EditorButton}" Click="Split_Click"
                                 ToolTip="Split into two clips at the playhead" AutomationProperties.Name="Split at playhead" />
                         <Button x:Name="MergeButton" Style="{StaticResource EditorButton}" Click="Merge_Click"
@@ -165,7 +165,7 @@
                     <Grid Margin="6,0">
                         <c:WaveformView x:Name="Wave" Focusable="True" Cursor="IBeam" FocusVisualStyle="{x:Null}"
                                         AutomationProperties.Name="Waveform"
-                                        AutomationProperties.HelpText="Click to move the playhead. Left and Right nudge it, Space plays."
+                                        AutomationProperties.HelpText="Click to move the playhead. Left and Right nudge it, Space plays, [ and ] trim to it."
                                         SizeChanged="Wave_SizeChanged" MouseLeftButtonDown="Wave_MouseDown"
                                         MouseMove="Wave_MouseMove" MouseLeftButtonUp="Wave_MouseUp"
                                         LostMouseCapture="Wave_LostCapture" KeyDown="Wave_KeyDown" />

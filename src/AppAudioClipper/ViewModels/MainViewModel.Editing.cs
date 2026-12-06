@@ -56,6 +56,11 @@ public partial class MainViewModel
 
         ClipCount = Clips.Count;
         UpdateSessionTotals();
+
+        // The editor follows what changed: the new or restored clip, else the neighbour of a deleted one
+        if (add.Count > 0) SelectedClip = add[0];
+        else if (SelectedClip != null && remove.Contains(SelectedClip))
+            SelectedClip = Clips.Count == 0 ? null : Clips[Math.Min(index, Clips.Count - 1)];
     }
 
     private void Replace(int index, IReadOnlyList<CapturedClipViewModel> remove, IReadOnlyList<CapturedClipViewModel> add)

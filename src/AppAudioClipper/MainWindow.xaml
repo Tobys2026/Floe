@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:AppAudioClipper.ViewModels"
         xmlns:models="clr-namespace:AppAudioClipper.Core.Models"
+        xmlns:c="clr-namespace:AppAudioClipper.Controls"
         mc:Ignorable="d"
         Title="Floe"
         Icon="Assets/Floe.ico"
@@ -35,7 +36,7 @@
     </Window.InputBindings>
 
     <Grid Background="{StaticResource WindowBrush}">
-        <Grid Margin="32,22,32,0">
+        <Grid Margin="24,14,24,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -44,7 +45,7 @@
             </Grid.RowDefinitions>
 
             <!-- ==================== HEADER ==================== -->
-            <Grid Grid.Row="0" Margin="0,0,0,22">
+            <Grid Grid.Row="0" Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -70,11 +71,8 @@
                             <Rectangle Canvas.Left="198" Canvas.Top="111" Width="24" Height="58" RadiusX="12" RadiusY="12" Fill="{StaticResource BrandInkBrush}" Opacity="0.55" />
                         </Canvas>
                     </Viewbox>
-                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="Floe" FontFamily="{StaticResource DisplayFont}" FontSize="21" FontWeight="SemiBold"
-                                   TextOptions.TextFormattingMode="Ideal" Margin="0,-2,0,0" />
-                        <TextBlock Text="PER-APP AUDIO  ·  SPLIT INTO CLIPS" Style="{StaticResource MicroLabel}" Margin="0,0,0,0" />
-                    </StackPanel>
+                    <TextBlock Text="Floe" FontFamily="{StaticResource DisplayFont}" FontSize="22" FontWeight="SemiBold"
+                               TextOptions.TextFormattingMode="Ideal" Margin="12,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
 
                 <!-- Tabs -->
@@ -131,7 +129,7 @@
 
             <!-- ==================== PROBLEM BANNER (both views) ==================== -->
             <Border Grid.Row="1" Background="#2A2214" BorderBrush="{StaticResource WarningTextBrush}" BorderThickness="1"
-                    CornerRadius="6" Padding="14,8,8,8" Margin="0,0,0,14">
+                    CornerRadius="6" Padding="12,6,8,6" Margin="0,0,0,8">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Style.Triggers>
@@ -150,6 +148,7 @@
             </Border>
 
             <!-- ==================== VIEWS ==================== -->
+            <!-- Spacing steps: 4 / 8 / 12 / 16. Type steps: 11 / 12 / 13 / 16 / 22 / 30. -->
             <Grid Grid.Row="2">
 
                 <!-- ============ RECORD ============ -->
@@ -168,337 +167,290 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- Settings scroll on short screens; the transport deck below stays visible -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-                <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                    <!-- Scrolls only on very short windows; the transport deck below stays put -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" MinHeight="140" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <!-- Source -->
-                    <Grid Grid.Row="0" Margin="0,0,0,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Margin="2,8,0,0">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
-                                    <Setter Property="Text" Value="1. Pick the app   2. Press record (Ctrl+Shift+F9 works from any app)   3. Review and export" />
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <MultiDataTrigger>
-                                            <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding ClipCount}" Value="0" />
-                                                <Condition Binding="{Binding IsSessionActive}" Value="False" />
-                                            </MultiDataTrigger.Conditions>
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </MultiDataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-
-                        <ComboBox Grid.Column="0"
-                                  ItemsSource="{Binding AvailableProcesses}"
-                                  SelectedItem="{Binding SelectedProcess}"
-                                  DropDownOpened="AppList_DropDownOpened"
-                                  AutomationProperties.Name="App to record"
-                                  Height="48">
-                            <ComboBox.Style>
-                                <Style TargetType="ComboBox" BasedOn="{StaticResource DarkComboBoxStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsSessionActive}" Value="True">
-                                            <Setter Property="IsEnabled" Value="False" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ComboBox.Style>
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate DataType="{x:Type models:AudioProcessInfo}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <Image Grid.Column="0" Source="{Binding Icon}" Width="20" Height="20" Margin="0,0,12,0" VerticalAlignment="Center" />
-
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding FriendlyName}" FontSize="13" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding WindowTitle}" FontSize="11.5" Foreground="{StaticResource TertiaryTextBrush}"
-                                                       TextTrimming="CharacterEllipsis" Style="{StaticResource CollapseWhenEmpty}" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
-                                                    Visibility="{Binding HasActiveAudio, Converter={StaticResource BoolToVis}}">
-                                            <Ellipse Width="6" Height="6" Fill="{StaticResource GreenBrush}" Margin="0,0,6,0" />
-                                            <TextBlock Text="LIVE" Style="{StaticResource MicroLabel}" Foreground="{StaticResource GreenBrush}" />
-                                        </StackPanel>
-                                    </Grid>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-
-                        <Button Grid.Column="1" Content="&#xE72C;" ToolTip="Refresh the app list" Margin="8,0,0,0" AutomationProperties.Name="Refresh the app list"
-                                Width="48" Height="48" Command="{Binding RefreshProcessesCommand}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsSessionActive}" Value="True">
-                                            <Setter Property="IsEnabled" Value="False" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                    </Grid>
-
-                    <!-- Console: state, readouts, meters -->
-                    <Border Grid.Row="1" Style="{StaticResource PanelStyle}" Padding="22,18,22,20" Margin="0,0,0,14">
-                        <DockPanel LastChildFill="True">
-                            <Grid DockPanel.Dock="Top">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Ellipse Width="7" Height="7" Fill="{Binding StateBadgeColor}" Margin="0,0,10,0" VerticalAlignment="Center">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSessionActive}" Value="True">
-                                                        <DataTrigger.EnterActions>
-                                                            <BeginStoryboard x:Name="StatePulse">
-                                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.3" Duration="0:0:0.9" />
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </DataTrigger.EnterActions>
-                                                        <DataTrigger.ExitActions>
-                                                            <StopStoryboard BeginStoryboardName="StatePulse" />
-                                                        </DataTrigger.ExitActions>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                    <TextBlock Text="{Binding StateBadgeText}" FontFamily="{StaticResource DisplayFont}" FontSize="12.5"
-                                               FontWeight="SemiBold" Foreground="{StaticResource PrimaryTextBrush}" />
-                                </StackPanel>
-
-                                <Button HorizontalAlignment="Right" Command="{Binding ToggleMonitoringCommand}"
-                                        ToolTip="Watch the level without recording, to set the threshold">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource QuietButtonStyle}">
-                                            <Setter Property="Content" Value="Test levels" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsMonitoringOnly}" Value="True">
-                                                    <Setter Property="Content" Value="Stop test" />
-                                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsSessionActive}" Value="True">
-                                                    <Setter Property="IsEnabled" Value="False" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
-                            </Grid>
-
-                            <!-- Now playing / warnings (docked to the bottom of the console) -->
-                            <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Style.Triggers>
-                                            <MultiDataTrigger>
-                                                <MultiDataTrigger.Conditions>
-                                                    <Condition Binding="{Binding NowPlayingText}" Value="" />
-                                                    <Condition Binding="{Binding DropoutText}" Value="" />
-                                                    <Condition Binding="{Binding SilentSourceText}" Value="" />
-                                                </MultiDataTrigger.Conditions>
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </MultiDataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-                                <Rectangle Height="1" Fill="{StaticResource SeparatorBrush}" Margin="0,0,0,12" />
+                            <!-- Source: a picker while idle, a lit-up card while recording -->
+                            <Grid Grid.Row="0" Height="60" Margin="0,0,0,8">
                                 <Grid>
                                     <Grid.Style>
                                         <Style TargetType="Grid">
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding NowPlayingText}" Value="">
+                                                <DataTrigger Binding="{Binding IsSessionActive}" Value="True">
                                                     <Setter Property="Visibility" Value="Collapsed" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Grid.Style>
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="NOW PLAYING" Style="{StaticResource MicroLabel}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                    <TextBlock Grid.Column="1" Text="{Binding NowPlayingText}" Foreground="{StaticResource SecondaryTextBrush}"
-                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+
+                                    <ComboBox ItemsSource="{Binding AvailableProcesses}"
+                                              SelectedItem="{Binding SelectedProcess}"
+                                              DropDownOpened="AppList_DropDownOpened"
+                                              AutomationProperties.Name="App to record"
+                                              Style="{StaticResource DarkComboBoxStyle}"
+                                              Background="{StaticResource PanelBrush}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type models:AudioProcessInfo}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Image Source="{Binding Icon}" Width="28" Height="28" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding FriendlyName}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding WindowTitle}" FontSize="12" Foreground="{StaticResource TertiaryTextBrush}"
+                                                                   TextTrimming="CharacterEllipsis" Style="{StaticResource CollapseWhenEmpty}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
+                                                                Visibility="{Binding HasActiveAudio, Converter={StaticResource BoolToVis}}">
+                                                        <Ellipse Width="6" Height="6" Fill="{StaticResource GreenBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                        <TextBlock Text="Playing" FontSize="11" Foreground="{StaticResource GreenBrush}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+
+                                    <Button Grid.Column="1" Content="&#xE72C;" ToolTip="Refresh the app list" Margin="8,0,0,0"
+                                            AutomationProperties.Name="Refresh the app list" Width="44" Height="60"
+                                            Style="{StaticResource IconButtonStyle}" Command="{Binding RefreshProcessesCommand}" />
                                 </Grid>
-                                <TextBlock Text="{Binding DropoutText}" Foreground="{StaticResource WarningTextBrush}" FontSize="12"
-                                           TextWrapping="Wrap" Margin="0,6,0,0" Style="{StaticResource CollapseWhenEmpty}" />
-                                <TextBlock Text="{Binding SilentSourceText}" Foreground="{StaticResource WarningTextBrush}" FontSize="12"
-                                           TextWrapping="Wrap" Margin="0,6,0,0" Style="{StaticResource CollapseWhenEmpty}" />
-                            </StackPanel>
 
-                            <!-- Readouts and meters, centred in whatever height the window gives the console -->
-                            <StackPanel VerticalAlignment="Center">
-                            <!-- Readouts -->
-                            <Grid Margin="0,18,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <StackPanel Grid.Column="0" MinWidth="120">
-                                    <TextBlock Text="RMS" Style="{StaticResource MicroLabel}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                        <TextBlock Style="{StaticResource Readout}" FontSize="18"
-                                                   Text="{Binding CurrentDbfs, StringFormat='{}{0:F1}'}" />
-                                        <TextBlock Text="dBFS" Style="{StaticResource MicroLabel}" VerticalAlignment="Bottom" Margin="5,0,0,3" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="1" MinWidth="120" Margin="16,0,0,0">
-                                    <TextBlock Text="PEAK" Style="{StaticResource MicroLabel}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                        <TextBlock Style="{StaticResource Readout}" FontSize="18"
-                                                   Text="{Binding CurrentPeakDb, StringFormat='{}{0:F1}'}" />
-                                        <TextBlock Text="dBFS" Style="{StaticResource MicroLabel}" VerticalAlignment="Bottom" Margin="5,0,0,3" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                            </Grid>
-
-                            <!-- Meters -->
-                            <Grid Margin="0,18,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="20" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="5" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-
-                                <TextBlock Grid.Row="0" Text="L" Style="{StaticResource MicroLabel}" VerticalAlignment="Center" />
-                                <ProgressBar Grid.Row="0" Grid.Column="1" Style="{StaticResource MeterBarStyle}" Value="{Binding CurrentMeterPercentageLeft, Mode=OneWay}" />
-                                <ProgressBar Grid.Row="0" Grid.Column="1" Style="{StaticResource MeterMarkerStyle}" Value="{Binding PeakHoldPercentageLeft, Mode=OneWay}" />
-
-                                <TextBlock Grid.Row="2" Text="R" Style="{StaticResource MicroLabel}" VerticalAlignment="Center" />
-                                <ProgressBar Grid.Row="2" Grid.Column="1" Style="{StaticResource MeterBarStyle}" Value="{Binding CurrentMeterPercentageRight, Mode=OneWay}" />
-                                <ProgressBar Grid.Row="2" Grid.Column="1" Style="{StaticResource MeterMarkerStyle}" Value="{Binding PeakHoldPercentageRight, Mode=OneWay}" />
-
-                                <!-- Threshold line across both channels -->
-                                <ProgressBar Grid.Row="0" Grid.RowSpan="3" Grid.Column="1" Margin="0,-4"
-                                             Style="{StaticResource MeterMarkerStyle}" Foreground="{StaticResource ThresholdBrush}"
-                                             Value="{Binding ThresholdPercentage, Mode=OneWay}" />
-
-                                <!-- Scale: the meter is linear in dB, so -60..0 in 12 dB steps sit exactly on 20% marks -->
-                                <Grid Grid.Row="3" Grid.Column="1" Margin="0,9,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="-60" Style="{StaticResource NumericText}" FontSize="10.5" Foreground="{StaticResource TertiaryTextBrush}" />
-                                    <TextBlock Grid.Column="1" Text="-48" Style="{StaticResource NumericText}" FontSize="10.5" Foreground="{StaticResource TertiaryTextBrush}" />
-                                    <TextBlock Grid.Column="2" Text="-36" Style="{StaticResource NumericText}" FontSize="10.5" Foreground="{StaticResource TertiaryTextBrush}" />
-                                    <TextBlock Grid.Column="3" Text="-24" Style="{StaticResource NumericText}" FontSize="10.5" Foreground="{StaticResource TertiaryTextBrush}" />
-                                    <TextBlock Grid.Column="4" Text="-12" Style="{StaticResource NumericText}" FontSize="10.5" Foreground="{StaticResource TertiaryTextBrush}" />
-                                    <TextBlock Grid.Column="4" Text="0" Style="{StaticResource NumericText}" FontSize="10.5" Foreground="{StaticResource TertiaryTextBrush}" HorizontalAlignment="Right" />
-                                </Grid>
-                            </Grid>
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- Splitting -->
-                    <Border Grid.Row="2" Style="{StaticResource PanelStyle}" Padding="22,16,22,16">
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,-4,0,10">
-                                <TextBlock Text="PRESET" Style="{StaticResource MicroLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <Button Content="Voice" Command="{Binding ApplyPresetCommand}" CommandParameter="Voice"
-                                        ToolTip="Short gaps, no song detection" Style="{StaticResource QuietButtonStyle}" />
-                                <Button Content="Music" Command="{Binding ApplyPresetCommand}" CommandParameter="Music"
-                                        ToolTip="Longer gaps, split and name by song" Style="{StaticResource QuietButtonStyle}" />
-                            </StackPanel>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="32" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-
-                                <StackPanel Grid.Column="0">
+                                <Border Style="{StaticResource PanelStyle}" Padding="12,0" BorderBrush="#6B2F3E"
+                                        Visibility="{Binding IsSessionActive, Converter={StaticResource BoolToVis}}"
+                                        AutomationProperties.Name="Recording source">
                                     <Grid>
-                                        <TextBlock Text="Silence threshold" Style="{StaticResource FieldLabel}" />
-                                        <TextBlock HorizontalAlignment="Right" Style="{StaticResource NumericText}"
-                                                   Text="{Binding SilenceThresholdDb, StringFormat='{}{0:F1} dB'}" />
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Image Source="{Binding RecordingSource.Icon}" Width="36" Height="36" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <Image.Style>
+                                                <Style TargetType="Image">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Source" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Image.Style>
+                                        </Image>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding RecordingSource.FriendlyName}" FontSize="16" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding RecordingTitle}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"
+                                                           Margin="10,0,0,1" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                            <DockPanel Margin="0,2,0,0">
+                                                <DockPanel.Style>
+                                                    <Style TargetType="DockPanel">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding NowPlayingText}" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </DockPanel.Style>
+                                                <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,7,0"
+                                                           Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding NowPlayingText}" FontSize="12" Foreground="{StaticResource AccentBrush}"
+                                                           TextTrimming="CharacterEllipsis" AutomationProperties.Name="Now playing" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                        <Border Grid.Column="2" Margin="12,0,0,0" Padding="12,6" CornerRadius="5" VerticalAlignment="Center"
+                                                MinWidth="168" Background="{StaticResource InsetBrush}"
+                                                BorderBrush="{StaticResource InsetEdgeBrush}" BorderThickness="1">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="8" Height="8" Fill="{Binding StateBadgeColor}" Margin="0,0,9,0" VerticalAlignment="Center">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSessionActive}" Value="True">
+                                                                    <DataTrigger.EnterActions>
+                                                                        <BeginStoryboard x:Name="StatePulse">
+                                                                            <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.3" Duration="0:0:0.9" />
+                                                                            </Storyboard>
+                                                                        </BeginStoryboard>
+                                                                    </DataTrigger.EnterActions>
+                                                                    <DataTrigger.ExitActions>
+                                                                        <StopStoryboard BeginStoryboardName="StatePulse" />
+                                                                    </DataTrigger.ExitActions>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <TextBlock Text="{Binding StateBadgeText}" Style="{StaticResource Readout}" FontSize="13" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Border>
                                     </Grid>
-                                    <Slider Style="{StaticResource FineSliderStyle}" Margin="0,6,0,2"
-                                            Minimum="-60" Maximum="-20" Value="{Binding SilenceThresholdDb}" AutomationProperties.Name="Silence threshold in decibels" />
-                                    <TextBlock Text="Quieter than this counts as silence" Style="{StaticResource HintText}" />
-                                </StackPanel>
+                                </Border>
+                            </Grid>
 
-                                <StackPanel Grid.Column="2">
+                            <!-- Timeline, with the level meter under it -->
+                            <Border Grid.Row="1" Style="{StaticResource PanelStyle}" Padding="8">
+                                <DockPanel>
+                                    <Grid DockPanel.Dock="Bottom" Margin="4,8,4,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="16" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="68" />
+                                            <ColumnDefinition Width="68" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="9" />
+                                            <RowDefinition Height="3" />
+                                            <RowDefinition Height="9" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <TextBlock Text="L" Style="{StaticResource MicroLabel}" FontSize="9" VerticalAlignment="Center" />
+                                        <ProgressBar Grid.Column="1" Height="9" Style="{StaticResource MeterBarStyle}" Value="{Binding CurrentMeterPercentageLeft, Mode=OneWay}"
+                                                     AutomationProperties.Name="Left level" />
+                                        <ProgressBar Grid.Column="1" Style="{StaticResource MeterMarkerStyle}" Value="{Binding PeakHoldPercentageLeft, Mode=OneWay}" />
+
+                                        <TextBlock Grid.Row="2" Text="R" Style="{StaticResource MicroLabel}" FontSize="9" VerticalAlignment="Center" />
+                                        <ProgressBar Grid.Row="2" Grid.Column="1" Height="9" Style="{StaticResource MeterBarStyle}" Value="{Binding CurrentMeterPercentageRight, Mode=OneWay}"
+                                                     AutomationProperties.Name="Right level" />
+                                        <ProgressBar Grid.Row="2" Grid.Column="1" Style="{StaticResource MeterMarkerStyle}" Value="{Binding PeakHoldPercentageRight, Mode=OneWay}" />
+
+                                        <ProgressBar Grid.RowSpan="3" Grid.Column="1" Margin="0,-2" Style="{StaticResource MeterMarkerStyle}"
+                                                     Foreground="{StaticResource ThresholdBrush}" Value="{Binding ThresholdPercentage, Mode=OneWay}" />
+
+                                        <!-- The meter is linear in dB, so 12 dB steps sit exactly on 20% marks -->
+                                        <UniformGrid Grid.Row="3" Grid.Column="1" Rows="1" Margin="0,3,0,0">
+                                            <UniformGrid.Resources>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource NumericText}">
+                                                    <Setter Property="FontSize" Value="10" />
+                                                    <Setter Property="Foreground" Value="{StaticResource TertiaryTextBrush}" />
+                                                </Style>
+                                            </UniformGrid.Resources>
+                                            <TextBlock Text="-60" />
+                                            <TextBlock Text="-48" />
+                                            <TextBlock Text="-36" />
+                                            <TextBlock Text="-24" />
+                                            <Grid>
+                                                <TextBlock Text="-12" HorizontalAlignment="Left" />
+                                                <TextBlock Text="0" HorizontalAlignment="Right" />
+                                            </Grid>
+                                        </UniformGrid>
+
+                                        <StackPanel Grid.Column="2" Grid.RowSpan="4" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                            <TextBlock Text="RMS dB" Style="{StaticResource MicroLabel}" HorizontalAlignment="Right" />
+                                            <TextBlock Style="{StaticResource Readout}" FontSize="16" HorizontalAlignment="Right"
+                                                       Text="{Binding CurrentDbfs, StringFormat='{}{0:F1}'}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Grid.RowSpan="4" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                            <TextBlock Text="Peak dB" Style="{StaticResource MicroLabel}" HorizontalAlignment="Right" />
+                                            <TextBlock Style="{StaticResource Readout}" FontSize="16" HorizontalAlignment="Right"
+                                                       Text="{Binding CurrentPeakDb, StringFormat='{}{0:F1}'}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding DropoutText}" Foreground="{StaticResource WarningTextBrush}"
+                                               FontSize="12" TextWrapping="Wrap" Margin="4,8,4,0" Style="{StaticResource CollapseWhenEmpty}" />
+                                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding SilentSourceText}" Foreground="{StaticResource WarningTextBrush}"
+                                               FontSize="12" TextWrapping="Wrap" Margin="4,8,4,0" Style="{StaticResource CollapseWhenEmpty}" />
+
+                                    <c:LiveTimeline History="{Binding TimelineHistory}" IsRunning="{Binding IsTimelineRunning}"
+                                                    ThresholdDb="{Binding SilenceThresholdDb, Mode=TwoWay}"
+                                                    AutomationProperties.Name="Live timeline, silence threshold in decibels"
+                                                    AutomationProperties.HelpText="Up and Down change the silence threshold" />
+                                </DockPanel>
+                            </Border>
+
+                            <!-- Preset and settings -->
+                            <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Background="{StaticResource InsetBrush}" BorderBrush="{StaticResource InsetEdgeBrush}"
+                                            BorderThickness="1" CornerRadius="6" Padding="2" Height="32">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Content="Voice" GroupName="Preset" Style="{StaticResource SegmentStyle}"
+                                                         IsChecked="{Binding IsVoicePreset, Mode=OneWay}"
+                                                         Command="{Binding ApplyPresetCommand}" CommandParameter="Voice"
+                                                         ToolTip="Short gaps, no song detection" AutomationProperties.Name="Voice preset" />
+                                            <RadioButton Content="Music" GroupName="Preset" Style="{StaticResource SegmentStyle}"
+                                                         IsChecked="{Binding IsMusicPreset, Mode=OneWay}"
+                                                         Command="{Binding ApplyPresetCommand}" CommandParameter="Music"
+                                                         ToolTip="Longer gaps, split and name by song" AutomationProperties.Name="Music preset" />
+                                        </StackPanel>
+                                    </Border>
+                                    <ToggleButton DockPanel.Dock="Right" Style="{StaticResource DisclosureStyle}" Content="Settings"
+                                                  IsChecked="{Binding IsSettingsOpen}" AutomationProperties.Name="Settings" />
+                                    <TextBlock Text="{Binding SettingsSummary}" Style="{StaticResource NumericText}" FontSize="12"
+                                               Foreground="{StaticResource TertiaryTextBrush}" HorizontalAlignment="Right"
+                                               VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+
+                                <Border Style="{StaticResource PanelStyle}" Padding="16,12" Margin="0,8,0,0"
+                                        Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}">
                                     <Grid>
-                                        <TextBlock Text="Gap before splitting" Style="{StaticResource FieldLabel}" />
-                                        <TextBlock HorizontalAlignment="Right" Style="{StaticResource NumericText}"
-                                                   Text="{Binding MaxSilenceDurationSeconds, StringFormat='{}{0:F1} s'}" />
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="24" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <StackPanel ToolTip="Quieter than this counts as silence">
+                                            <Grid>
+                                                <TextBlock Text="Silence threshold" Style="{StaticResource FieldLabel}" />
+                                                <TextBlock HorizontalAlignment="Right" Style="{StaticResource NumericText}"
+                                                           Text="{Binding SilenceThresholdDb, StringFormat='{}{0:F1} dB'}" />
+                                            </Grid>
+                                            <Slider Style="{StaticResource FineSliderStyle}" Margin="0,4,0,0"
+                                                    Minimum="-60" Maximum="-20" Value="{Binding SilenceThresholdDb}" AutomationProperties.Name="Silence threshold in decibels" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" ToolTip="How long a silence must last to end a clip">
+                                            <Grid>
+                                                <TextBlock Text="Gap before splitting" Style="{StaticResource FieldLabel}" />
+                                                <TextBlock HorizontalAlignment="Right" Style="{StaticResource NumericText}"
+                                                           Text="{Binding MaxSilenceDurationSeconds, StringFormat='{}{0:F1} s'}" />
+                                            </Grid>
+                                            <Slider Style="{StaticResource FineSliderStyle}" Margin="0,4,0,0"
+                                                    Minimum="0.5" Maximum="5.0" Value="{Binding MaxSilenceDurationSeconds}" AutomationProperties.Name="Gap before splitting in seconds" />
+                                        </StackPanel>
+
+                                        <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0">
+                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                                      AutomationProperties.Name="Split and name by song"
+                                                      IsEnabled="{Binding IsNotSessionActive}" IsChecked="{Binding UseTrackDetection}" />
+                                            <StackPanel Margin="0,0,16,0">
+                                                <TextBlock Text="Split and name by song" Style="{StaticResource FieldLabel}" />
+                                                <TextBlock Text="Uses the track info media players share with Windows. While a track is known, silence must last 10 s to split."
+                                                           Style="{StaticResource HintText}" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
                                     </Grid>
-                                    <Slider Style="{StaticResource FineSliderStyle}" Margin="0,6,0,2"
-                                            Minimum="0.5" Maximum="5.0" Value="{Binding MaxSilenceDurationSeconds}" AutomationProperties.Name="Gap before splitting in seconds" />
-                                    <TextBlock Text="How long a silence must last to end a clip" Style="{StaticResource HintText}" />
-                                </StackPanel>
-                            </Grid>
-
-                            <Rectangle Height="1" Fill="{StaticResource SeparatorBrush}" Margin="0,14,0,12" />
-
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="Split and name by song" Style="{StaticResource FieldLabel}" />
-                                    <TextBlock Text="Uses the track info media players share with Windows. While a track is known, silence must last 10 s to split."
-                                               Style="{StaticResource HintText}" Margin="0,2,0,0" />
-                                </StackPanel>
-                                <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
-                                          ToolTip="Split and name by song" AutomationProperties.Name="Split and name by song"
-                                          IsEnabled="{Binding IsNotSessionActive}"
-                                          IsChecked="{Binding UseTrackDetection}" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-
-                </Grid>
-                </ScrollViewer>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
 
                     <!-- Transport deck -->
-                    <Border Grid.Row="1" Style="{StaticResource PanelStyle}" Padding="16,14,24,14" Margin="0,14,0,0">
+                    <Border Grid.Row="1" Style="{StaticResource PanelStyle}" Padding="12,10,16,10" Margin="0,8,0,0">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="196" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
@@ -529,7 +481,7 @@
                                 </Button>
                             </Grid>
 
-                            <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding SessionElapsedText}" FontSize="30" FontWeight="Light">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Readout}">
@@ -542,13 +494,13 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <TextBlock Margin="0,1,0,0">
+                                <TextBlock>
                                     <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource MicroLabel}">
-                                            <Setter Property="Text" Value="PRESS TO RECORD" />
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                            <Setter Property="Text" Value="Ctrl+Shift+F9 from any app" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsSessionActive}" Value="True">
-                                                    <Setter Property="Text" Value="RECORDING SESSION" />
+                                                    <Setter Property="Text" Value="Recording" />
                                                     <Setter Property="Foreground" Value="{StaticResource RedBrush}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -557,20 +509,38 @@
                                 </TextBlock>
                             </StackPanel>
 
-                            <Button Grid.Column="2" Content="Split now" HorizontalAlignment="Left" Margin="24,0,0,0"
-                                    ToolTip="End this clip here (Ctrl+Shift+F10)" Command="{Binding SplitNowCommand}"
-                                    Visibility="{Binding IsSessionActive, Converter={StaticResource BoolToVis}}"
-                                    Style="{StaticResource GhostButtonStyle}" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Split now" ToolTip="End this clip here (Ctrl+Shift+F10)" Command="{Binding SplitNowCommand}"
+                                        IsEnabled="{Binding IsSessionActive}" Style="{StaticResource GhostButtonStyle}" />
+                                <Button Command="{Binding ToggleMonitoringCommand}" Margin="8,0,0,0"
+                                        ToolTip="Watch the level without recording, to set the threshold">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+                                            <Setter Property="Content" Value="Test levels" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsMonitoringOnly}" Value="True">
+                                                    <Setter Property="Content" Value="Stop test" />
+                                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsSessionActive}" Value="True">
+                                                    <Setter Property="IsEnabled" Value="False" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </StackPanel>
 
                             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                                <StackPanel MinWidth="64">
-                                    <TextBlock Text="CLIPS" Style="{StaticResource MicroLabel}" HorizontalAlignment="Right" />
-                                    <TextBlock Text="{Binding ClipCount}" Style="{StaticResource Readout}" FontSize="22" HorizontalAlignment="Right" Margin="0,2,0,0" />
+                                <StackPanel MinWidth="44">
+                                    <TextBlock Text="Clips" Style="{StaticResource MicroLabel}" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{Binding ClipCount}" Style="{StaticResource Readout}" FontSize="22" HorizontalAlignment="Right" />
                                 </StackPanel>
-                                <Rectangle Width="1" Fill="{StaticResource ControlEdgeBrush}" Margin="22,4" />
-                                <StackPanel MinWidth="72">
-                                    <TextBlock Text="CAPTURED" Style="{StaticResource MicroLabel}" HorizontalAlignment="Right" />
-                                    <TextBlock Text="{Binding TotalSessionDuration}" Style="{StaticResource Readout}" FontSize="22" HorizontalAlignment="Right" Margin="0,2,0,0" />
+                                <Rectangle Width="1" Fill="{StaticResource ControlEdgeBrush}" Margin="16,4" />
+                                <StackPanel MinWidth="60">
+                                    <TextBlock Text="Captured" Style="{StaticResource MicroLabel}" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{Binding TotalSessionDuration}" Style="{StaticResource Readout}" FontSize="22" HorizontalAlignment="Right" />
                                 </StackPanel>
                             </StackPanel>
                         </Grid>
@@ -589,101 +559,58 @@
                             </Style.Triggers>
                         </Style>
                     </Grid.Style>
-
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- Export settings -->
-                    <Border Grid.Row="0" Style="{StaticResource PanelStyle}" Padding="20,14,20,16" Margin="0,0,0,18">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="2*" />
-                                <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="130" />
-                                <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="EXPORT FOLDER" Style="{StaticResource MicroLabel}" Margin="0,0,0,6" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox Style="{StaticResource InsetTextBoxStyle}"
-                                             Text="{Binding ExportDirectory, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Export folder" />
-                                    <Button Grid.Column="1" Content="Choose…" Margin="8,0,0,0"
-                                            Style="{StaticResource GhostButtonStyle}"
-                                            Command="{Binding BrowseExportDirectoryCommand}" />
-                                </Grid>
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="FORMAT" Style="{StaticResource MicroLabel}" Margin="0,0,0,6" />
-                                <ComboBox Style="{StaticResource DarkComboBoxStyle}" Height="34"
-                                          ItemsSource="{Binding ExportFormats}" SelectedValuePath="Key" DisplayMemberPath="Value"
-                                          SelectedValue="{Binding ExportFormat}" AutomationProperties.Name="Export format" />
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="4">
-                                <TextBlock Text="NAME PREFIX" Style="{StaticResource MicroLabel}" Margin="0,0,0,6" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox Style="{StaticResource InsetTextBoxStyle}"
-                                             Text="{Binding PrefixText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Name prefix" />
-                                    <Button Grid.Column="1" Content="Apply" Margin="8,0,0,0"
-                                            Style="{StaticResource GhostButtonStyle}"
-                                            ToolTip="Rename the selected clips Prefix_001, Prefix_002…"
-                                            Command="{Binding ApplyPrefixCommand}" />
-                                </Grid>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <!-- Clips header -->
-                    <Grid Grid.Row="1" Margin="2,0,0,8">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="CLIPS" Style="{StaticResource MicroLabel}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding ClipCount}" Style="{StaticResource NumericText}" FontSize="11"
-                                       Margin="8,0,0,0" VerticalAlignment="Center" />
-                            <TextBlock Text="·" Foreground="{StaticResource TertiaryTextBrush}" Margin="8,0" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding TotalSessionDuration}" Style="{StaticResource NumericText}" FontSize="11" VerticalAlignment="Center" />
-                            <TextBlock Text="Enter / ↓ next clip  ·  click a waveform to seek" Style="{StaticResource HintText}"
-                                       Margin="18,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <!-- List header -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="Undo" ToolTip="Ctrl+Z" Style="{StaticResource QuietButtonStyle}" Command="{Binding UndoCommand}"
-                                    IsEnabled="{Binding CanUndo}" Margin="0,0,10,0" />
+                                    IsEnabled="{Binding CanUndo}" Margin="0,0,8,0" />
                             <Button Content="Select all" Style="{StaticResource QuietButtonStyle}" Command="{Binding SelectAllCommand}" />
-                            <Button Content="None" Style="{StaticResource QuietButtonStyle}" Command="{Binding DeselectAllCommand}" Margin="2,0,0,0" />
+                            <Button Content="None" Style="{StaticResource QuietButtonStyle}" Command="{Binding DeselectAllCommand}"
+                                    AutomationProperties.Name="Select none" />
                         </StackPanel>
-                    </Grid>
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource NumericText}" FontSize="13" VerticalAlignment="Center" MinWidth="96">
+                                <Run Text="{Binding ClipCount, Mode=OneWay}" Foreground="{StaticResource PrimaryTextBrush}" /><Run Text=" clips · " /><Run Text="{Binding TotalSessionDuration, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock Text="Name prefix" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="16,0,8,0" />
+                            <TextBox Style="{StaticResource InsetTextBoxStyle}" Height="30" Width="128"
+                                     Text="{Binding PrefixText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Name prefix" />
+                            <Button Content="Apply" Margin="8,0,0,0" Height="30" Style="{StaticResource GhostButtonStyle}"
+                                    ToolTip="Rename the ticked clips Prefix_001, Prefix_002…" Command="{Binding ApplyPrefixCommand}"
+                                    AutomationProperties.Name="Apply name prefix" />
+                        </StackPanel>
+                    </DockPanel>
 
-                    <!-- Clip list -->
-                    <Border Grid.Row="2" Style="{StaticResource PanelStyle}" Padding="0" ClipToBounds="True">
-                        <Grid>
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,4">
-                                <ItemsControl ItemsSource="{Binding Clips}">
+                    <!-- Clip list above, editor below -->
+                    <Grid Grid.Row="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" MinHeight="94" />
+                            <RowDefinition Height="8" />
+                            <RowDefinition Height="*" MinHeight="140" MaxHeight="300" />
+                        </Grid.RowDefinitions>
+
+                        <Border Style="{StaticResource PanelStyle}" Padding="0" ClipToBounds="True">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,3" Focusable="False">
+                                <ItemsControl x:Name="ClipList" ItemsSource="{Binding Clips}" Focusable="False" AutomationProperties.Name="Clips">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:CapturedClipViewModel}">
-                                            <Border x:Name="row" Background="Transparent" CornerRadius="4" Margin="6,1" Padding="10,6,6,6">
+                                            <Border x:Name="row" Background="Transparent" CornerRadius="4" Margin="4,1" Padding="6,3,2,3"
+                                                    BorderThickness="2,0,0,0" BorderBrush="Transparent"
+                                                    GotKeyboardFocus="ClipRow_Selected" PreviewMouseLeftButtonDown="ClipRow_Selected">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="28" />
-                                                        <ColumnDefinition Width="32" />
-                                                        <ColumnDefinition Width="40" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="210" />
-                                                        <ColumnDefinition Width="64" />
-                                                        <ColumnDefinition Width="34" />
+                                                        <ColumnDefinition Width="26" />
+                                                        <ColumnDefinition Width="26" />
+                                                        <ColumnDefinition Width="36" />
+                                                        <ColumnDefinition Width="*" MaxWidth="280" />
+                                                        <ColumnDefinition Width="1.4*" />
+                                                        <ColumnDefinition Width="72" />
                                                         <ColumnDefinition Width="34" />
                                                     </Grid.ColumnDefinitions>
 
@@ -696,7 +623,7 @@
                                                                VerticalAlignment="Center" />
 
                                                     <Button Grid.Column="2" Command="{Binding TogglePlayCommand}" ToolTip="Play / stop (Ctrl+Space)" AutomationProperties.Name="Play or stop"
-                                                            Width="28" Height="28" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Hand">
+                                                            Width="26" Height="26" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Hand">
                                                         <Button.Style>
                                                             <Style TargetType="Button">
                                                                 <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -715,6 +642,7 @@
                                                                                 </Trigger>
                                                                                 <Trigger Property="IsKeyboardFocused" Value="True">
                                                                                     <Setter TargetName="bg" Property="Stroke" Value="{StaticResource AccentBrush}" />
+                                                                                    <Setter TargetName="bg" Property="StrokeThickness" Value="2" />
                                                                                 </Trigger>
                                                                                 <DataTrigger Binding="{Binding IsPlaying}" Value="True">
                                                                                     <Setter TargetName="glyph" Property="Text" Value="&#xE71A;" />
@@ -732,147 +660,115 @@
                                                     </Button>
 
                                                     <TextBox Grid.Column="3" x:Name="ClipNameBox"
-                                                             Style="{StaticResource InlineEditTextBoxStyle}" Margin="0,0,16,0"
+                                                             Style="{StaticResource InlineEditTextBoxStyle}" Margin="0,0,12,0"
                                                              Text="{Binding CustomName, UpdateSourceTrigger=PropertyChanged}"
                                                              PreviewKeyDown="ClipNameBox_PreviewKeyDown" AutomationProperties.Name="Clip name" />
 
-                                                    <Grid Grid.Column="4" Width="204.8" Height="26" HorizontalAlignment="Left" Background="Transparent"
-                                                          Cursor="Hand" ToolTip="Click to play from here" MouseLeftButtonDown="Waveform_MouseDown">
-                                                    <ItemsControl x:Name="wave" ItemsSource="{Binding WaveformHeights}"
-                                                                  Foreground="#8FA6BD"
-                                                                  VerticalAlignment="Center" HorizontalAlignment="Left" Height="26" IsHitTestVisible="False">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate>
-                                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" />
-                                                            </ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <Rectangle Width="2" Height="{Binding}" Margin="0.6,0" RadiusX="1" RadiusY="1" VerticalAlignment="Center"
-                                                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                        <Rectangle Width="1.5" HorizontalAlignment="Left" Fill="{StaticResource PrimaryTextBrush}"
-                                                                   IsHitTestVisible="False"
-                                                                   Visibility="{Binding HasCursor, Converter={StaticResource BoolToVis}}">
-                                                            <Rectangle.RenderTransform>
-                                                                <TranslateTransform X="{Binding CursorOffset}" />
-                                                            </Rectangle.RenderTransform>
-                                                        </Rectangle>
-                                                    </Grid>
+                                                    <c:MiniWave Grid.Column="4" x:Name="wave" Height="24" Fill="#8FA6BD" Cursor="Hand"
+                                                                Peaks="{Binding WaveformPeaks}" CursorFraction="{Binding CursorFraction}"
+                                                                ToolTip="Click to play from here" MouseLeftButtonDown="Waveform_MouseDown" />
 
                                                     <StackPanel Grid.Column="5" VerticalAlignment="Center" HorizontalAlignment="Right">
                                                         <TextBlock Text="{Binding FormattedDuration}" FontSize="12"
                                                                    Style="{StaticResource NumericText}" HorizontalAlignment="Right" />
-                                                        <TextBlock Text="EXPORTED" Style="{StaticResource MicroLabel}" FontSize="9"
-                                                                   Foreground="{StaticResource GreenBrush}" HorizontalAlignment="Right"
+                                                        <TextBlock Text="✓ Exported" FontSize="10" Foreground="{StaticResource GreenBrush}" HorizontalAlignment="Right"
                                                                    Visibility="{Binding IsExported, Converter={StaticResource BoolToVis}}" />
                                                     </StackPanel>
 
-                                                    <Button Grid.Column="6" Content="&#xE712;" ToolTip="Trim, split or merge"
-                                                            AutomationProperties.Name="Edit clip" Click="ClipMenu_Click"
-                                                            HorizontalAlignment="Right" Style="{StaticResource IconButtonStyle}">
-                                                        <Button.ContextMenu>
-                                                            <ContextMenu Style="{StaticResource DarkMenuStyle}">
-                                                                <MenuItem Header="Trim start to playhead" Command="{Binding EditCommand}"
-                                                                          CommandParameter="{x:Static vm:ClipEdit.TrimStart}" Style="{StaticResource DarkMenuItemStyle}" />
-                                                                <MenuItem Header="Trim end to playhead" Command="{Binding EditCommand}"
-                                                                          CommandParameter="{x:Static vm:ClipEdit.TrimEnd}" Style="{StaticResource DarkMenuItemStyle}" />
-                                                                <MenuItem Header="Split at playhead" Command="{Binding EditCommand}"
-                                                                          CommandParameter="{x:Static vm:ClipEdit.Split}" Style="{StaticResource DarkMenuItemStyle}" />
-                                                                <MenuItem Header="Merge with next clip" Command="{Binding EditCommand}"
-                                                                          CommandParameter="{x:Static vm:ClipEdit.MergeWithNext}" Style="{StaticResource DarkMenuItemStyle}" />
-                                                            </ContextMenu>
-                                                        </Button.ContextMenu>
-                                                    </Button>
-
-                                                    <Button Grid.Column="7" x:Name="deleteButton" Content="&#xE74D;" ToolTip="Delete clip (Ctrl+Delete)" AutomationProperties.Name="Delete clip"
-                                                            Command="{Binding DeleteCommand}" Margin="4,0,0,0" Opacity="0"
-                                                            HorizontalAlignment="Right"
+                                                    <Button Grid.Column="6" x:Name="deleteButton" Content="&#xE74D;" ToolTip="Delete clip (Ctrl+Delete)" AutomationProperties.Name="Delete clip"
+                                                            Command="{Binding DeleteCommand}" Opacity="0" HorizontalAlignment="Right"
                                                             Style="{StaticResource DeleteIconButtonStyle}" />
                                                 </Grid>
                                             </Border>
                                             <DataTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding SelectedForExport}" Value="False">
                                                     <Setter TargetName="ClipNameBox" Property="Foreground" Value="{StaticResource TertiaryTextBrush}" />
-                                                    <Setter TargetName="wave" Property="Foreground" Value="#2A394A" />
+                                                    <Setter TargetName="wave" Property="Fill" Value="#34465A" />
                                                 </DataTrigger>
                                                 <Trigger SourceName="row" Property="IsMouseOver" Value="True">
                                                     <Setter TargetName="row" Property="Background" Value="{StaticResource RowHoverBrush}" />
                                                     <Setter TargetName="deleteButton" Property="Opacity" Value="1" />
                                                 </Trigger>
                                                 <Trigger SourceName="row" Property="IsKeyboardFocusWithin" Value="True">
-                                                    <Setter TargetName="row" Property="Background" Value="{StaticResource RowHoverBrush}" />
                                                     <Setter TargetName="deleteButton" Property="Opacity" Value="1" />
                                                 </Trigger>
-                                                <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                     <Setter TargetName="row" Property="Background" Value="{StaticResource AccentWashBrush}" />
-                                                    <Setter TargetName="wave" Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                                    <Setter TargetName="row" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                    <Setter TargetName="wave" Property="Fill" Value="{StaticResource AccentBrush}" />
+                                                    <Setter TargetName="deleteButton" Property="Opacity" Value="1" />
                                                 </DataTrigger>
                                             </DataTemplate.Triggers>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </ScrollViewer>
+                        </Border>
 
-                            <!-- Empty state -->
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ClipCount}" Value="0">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-                                <TextBlock Text="No clips captured" HorizontalAlignment="Center" FontSize="14" Foreground="{StaticResource SecondaryTextBrush}" />
-                                <TextBlock Text="Anything louder than the threshold becomes a clip. Try lowering it, then record again."
-                                           Style="{StaticResource HintText}" TextAlignment="Center" MaxWidth="320" Margin="0,6,0,0" />
+                        <c:ClipEditor Grid.Row="2" DataContext="{Binding SelectedClip}" />
+
+                        <!-- Empty state covers both -->
+                        <Border Grid.RowSpan="3">
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource PanelStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ClipCount}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" FontSize="26" HorizontalAlignment="Center"
+                                           Foreground="{StaticResource TertiaryTextBrush}" />
+                                <TextBlock Text="No clips" HorizontalAlignment="Center" FontSize="16" FontWeight="SemiBold" Margin="0,12,0,4" />
+                                <TextBlock HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="340">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                            <Setter Property="FontSize" Value="12" />
+                                            <Setter Property="Text" Value="Anything louder than the threshold becomes a clip. Try lowering it, then record again." />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CanUndo}" Value="True">
+                                                    <Setter Property="Text" Value="Press Ctrl+Z to bring back what you deleted." />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <!-- Footer -->
-                    <Grid Grid.Row="3" Margin="0,16,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <Button Grid.Column="0" Content="Discard session" Margin="-10,0,0,0"
-                                Style="{StaticResource DangerQuietButtonStyle}"
-                                Command="{Binding DiscardSessionCommand}" />
-
-                        <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Button Content="Open folder" Height="38" Margin="0,0,8,0"
-                                    Style="{StaticResource GhostButtonStyle}"
-                                    ToolTip="{Binding ExportDirectory}"
-                                    Command="{Binding OpenExportFolderCommand}" />
-                            <Button Content="New recording" Height="38" Margin="0,0,12,0"
-                                    Style="{StaticResource GhostButtonStyle}"
-                                    Command="{Binding ReturnToDashboardCommand}" />
-                            <Button Content="Export selected" Style="{StaticResource AccentButtonStyle}"
-                                    Command="{Binding ExportSelectedCommand}" />
-                        </StackPanel>
+                        </Border>
                     </Grid>
+
+                    <!-- Export bar -->
+                    <Border Grid.Row="2" Style="{StaticResource PanelStyle}" Padding="8" Margin="0,8,0,0">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Left" Content="Discard session" Style="{StaticResource DangerQuietButtonStyle}"
+                                    Command="{Binding DiscardSessionCommand}" Margin="0,0,12,0" />
+                            <Button DockPanel.Dock="Right" Content="{Binding ExportButtonText}" Style="{StaticResource AccentButtonStyle}"
+                                    Height="34" MinWidth="136" Margin="8,0,0,0" ToolTip="Ctrl+E" Command="{Binding ExportSelectedCommand}" IsEnabled="{Binding HasTickedClips}" />
+                            <ComboBox DockPanel.Dock="Right" Style="{StaticResource DarkComboBoxStyle}" Height="34" Width="118" Margin="8,0,0,0"
+                                      ItemsSource="{Binding ExportFormats}" SelectedValuePath="Key" DisplayMemberPath="Value"
+                                      SelectedValue="{Binding ExportFormat}" AutomationProperties.Name="Export format" />
+                            <Button DockPanel.Dock="Right" Content="Open" Style="{StaticResource GhostButtonStyle}" Margin="8,0,0,0"
+                                    ToolTip="Open the export folder" Command="{Binding OpenExportFolderCommand}"
+                                    AutomationProperties.Name="Open folder" />
+                            <Button DockPanel.Dock="Right" Content="Choose…" Style="{StaticResource GhostButtonStyle}" Margin="8,0,0,0"
+                                    Command="{Binding BrowseExportDirectoryCommand}" />
+                            <TextBox Style="{StaticResource InsetTextBoxStyle}" ToolTip="Export folder"
+                                     Text="{Binding ExportDirectory, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Export folder" />
+                        </DockPanel>
+                    </Border>
                 </Grid>
             </Grid>
 
             <!-- ==================== STATUS BAR ==================== -->
-            <Grid Grid.Row="3" Margin="0,14,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource TertiaryTextBrush}"
-                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="48 kHz  ·  24-BIT  ·  STEREO" Style="{StaticResource MicroLabel}"
-                           Margin="16,0,0,0" VerticalAlignment="Center" />
-            </Grid>
+            <DockPanel Grid.Row="3" Margin="0,8,0,8" Height="16">
+                <TextBlock DockPanel.Dock="Right" Text="48 kHz · 24-bit stereo" Style="{StaticResource NumericText}" FontSize="11"
+                           Foreground="{StaticResource TertiaryTextBrush}" Margin="16,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
         </Grid>
     </Grid>
 </Window>

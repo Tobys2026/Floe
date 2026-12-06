@@ -4,3 +4,4 @@ obj/
 *_wpftmp.csproj
 publish/
 .claude/settings.local.json
+.claude/worktrees/

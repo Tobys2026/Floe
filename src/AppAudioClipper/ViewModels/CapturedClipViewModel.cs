@@ -78,6 +78,9 @@ public partial class CapturedClipViewModel : ObservableObject
     partial void OnCustomNameChanged(string value)
     {
         Model.CustomName = value;
+        // Crash recovery reads the name from this sidecar
+        if (!File.Exists(TempFilePath)) return;
+        try { File.WriteAllText(Path.ChangeExtension(TempFilePath, ".name"), value); } catch { }
     }
 
     partial void OnSelectedForExportChanged(bool value)
@@ -123,7 +126,7 @@ public partial class CapturedClipViewModel : ObservableObject
                 _player.Open(new Uri(TempFilePath));
             }
 
-            _player.Position = TimeSpan.FromMilliseconds(CursorFraction < 0.99 ? CursorFraction * DurationMs : 0);
+            _player.Position = TimeSpan.FromMilliseconds(PlayStartMs(CursorFraction, DurationMs));
             _player.Play();
             IsPlaying = true;
 
@@ -141,6 +144,13 @@ public partial class CapturedClipViewModel : ObservableObject
         {
             IsPlaying = false;
         }
+    }
+
+    /// <summary>Where playback begins: at the playhead, or from the top when it is at the very end.</summary>
+    public static double PlayStartMs(double cursorFraction, long durationMs)
+    {
+        double ms = cursorFraction * durationMs;
+        return ms < durationMs - MinPieceMs ? ms : 0;
     }
 
     private void StopCursorTimer() => _cursorTimer?.Stop();

@@ -450,6 +450,7 @@ public partial class MainViewModel : ObservableObject
     private static MessageBoxResult ShowMessage(string text, string caption, MessageBoxButton button, MessageBoxImage icon,
         string yes = "Yes", string no = "No", MessageBoxResult destructive = MessageBoxResult.None)
     {
+        bool nested = IsShowingDialog; // an export can finish while the close question is up
         IsShowingDialog = true;
         try
         {
@@ -457,7 +458,7 @@ public partial class MainViewModel : ObservableObject
         }
         finally
         {
-            IsShowingDialog = false;
+            IsShowingDialog = nested;
         }
     }
 
@@ -1126,10 +1127,10 @@ public partial class MainViewModel : ObservableObject
         };
         vm.PlaybackRequested += (_, _) =>
         {
-            // Stop other clips when one starts playing
+            // Stop other clips when one starts playing, and close their players so a long review doesn't pile them up
             foreach (var other in Clips)
             {
-                if (other != vm && other.IsPlaying) other.Stop();
+                if (other != vm) other.Release();
             }
         };
         vm.DeleteRequested += (_, _) => DeleteClip(vm);
@@ -1174,6 +1175,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     public async Task ExportSelected()
     {
+        if (!IsReviewing) return; // Ctrl+E reaches here from the Record view too
         var selected = Clips.Where(c => c.SelectedForExport).Select(c => c.Model).ToList();
         if (selected.Count == 0)
         {

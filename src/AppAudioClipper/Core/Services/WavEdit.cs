@@ -43,14 +43,15 @@ public static class WavEdit
         return new Format(channels, rate, bits, (fs.Length - HeaderSize) / blockAlign * blockAlign);
     }
 
-    /// <summary>A free "raw_clip_0003-1.wav" style path next to <paramref name="source"/>.</summary>
+    /// <summary>A free "raw_clip_0003-01.wav" style path next to <paramref name="source"/>. The suffix is added to
+    /// the source's whole name, so recovery (which sorts by name) keeps pieces of pieces in their order.</summary>
     public static string NextEditPath(string source)
     {
         string dir = Path.GetDirectoryName(source)!;
-        string stem = Path.GetFileNameWithoutExtension(source).Split('-')[0];
+        string stem = Path.GetFileNameWithoutExtension(source);
         for (int n = 1; ; n++)
         {
-            string path = Path.Combine(dir, $"{stem}-{n:D3}.wav");
+            string path = Path.Combine(dir, $"{stem}-{n:D2}.wav");
             if (!File.Exists(path)) return path;
         }
     }

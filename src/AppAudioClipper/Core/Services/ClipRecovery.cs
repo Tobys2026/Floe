@@ -182,7 +182,7 @@ public static class ClipRecovery
         }
 
         string fileName = Path.GetFileNameWithoutExtension(path);
-        // "raw_clip_0003" or an edited "raw_clip_0003-001"
+        // "raw_clip_0003" or an edited "raw_clip_0003-01-02"
         string number = fileName.Length > "raw_clip_".Length ? fileName["raw_clip_".Length..].Split('-')[0] : "";
         int index = int.TryParse(number, out int num) ? num : 0;
         string defaultName = $"Clip_{index:D3}";

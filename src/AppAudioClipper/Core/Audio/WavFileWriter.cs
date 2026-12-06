@@ -6,7 +6,7 @@ using System.Text;
 namespace AppAudioClipper.Core.Audio;
 
 /// <summary>
-/// Writes standard 16-bit PCM RIFF WAV audio files with support for real-time streaming,
+/// Writes standard 16- or 24-bit PCM RIFF WAV audio files with support for real-time streaming,
 /// tail-silence truncation, dynamic RIFF header patching, and waveform extraction.
 /// </summary>
 public class WavFileWriter : IDisposable
@@ -14,6 +14,9 @@ public class WavFileWriter : IDisposable
     private readonly FileStream _stream;
     private readonly int _sampleRate;
     private readonly int _channels;
+    private readonly int _bytesPerSample;
+
+    public const int HeaderSize = 44;
 
     // Waveform data: one RMS value per ~10 ms bucket, independent of how big the written chunks are
     private readonly int _bucketSamples;
@@ -30,14 +33,15 @@ public class WavFileWriter : IDisposable
     public int SampleRate => _sampleRate;
     public int Channels => _channels;
     public long TotalSamplesWritten => _totalSamplesWritten;
-    public long DataBytes => _totalSamplesWritten * 2;
+    public long DataBytes => _totalSamplesWritten * _bytesPerSample;
     public long DurationMs => _sampleRate > 0 && _channels > 0
         ? (_totalSamplesWritten / _channels * 1000L) / _sampleRate
         : 0;
     public float PeakDb => _maxPeakDb;
 
-    public WavFileWriter(string filePath, int sampleRate = 48000, int channels = 2)
+    public WavFileWriter(string filePath, int sampleRate = 48000, int channels = 2, int bitsPerSample = 16)
     {
+        _bytesPerSample = bitsPerSample == 24 ? 3 : 2;
         FilePath = filePath;
         _sampleRate = sampleRate;
         _channels = channels;
@@ -56,9 +60,10 @@ public class WavFileWriter : IDisposable
         WriteRiffHeader(0);
     }
 
-    private void WriteRiffHeader(uint dataLength)
+    public static byte[] BuildHeader(int sampleRate, int channels, int bitsPerSample, uint dataLength)
     {
-        var header = new byte[44];
+        int blockAlign = channels * bitsPerSample / 8;
+        var header = new byte[HeaderSize];
         using (var ms = new MemoryStream(header))
         using (var w = new BinaryWriter(ms, Encoding.ASCII))
         {
@@ -71,17 +76,22 @@ public class WavFileWriter : IDisposable
             w.Write(Encoding.ASCII.GetBytes("fmt "));
             w.Write((uint)16); // Subchunk1Size for PCM
             w.Write((ushort)1); // AudioFormat: 1 = PCM
-            w.Write((ushort)_channels);
-            w.Write((uint)_sampleRate);
-            w.Write((uint)(_sampleRate * _channels * 2)); // ByteRate
-            w.Write((ushort)(_channels * 2)); // BlockAlign
-            w.Write((ushort)16); // BitsPerSample
+            w.Write((ushort)channels);
+            w.Write((uint)sampleRate);
+            w.Write((uint)(sampleRate * blockAlign)); // ByteRate
+            w.Write((ushort)blockAlign);
+            w.Write((ushort)bitsPerSample);
 
             // "data" sub-chunk
             w.Write(Encoding.ASCII.GetBytes("data"));
             w.Write(dataLength);
         }
+        return header;
+    }
 
+    private void WriteRiffHeader(uint dataLength)
+    {
+        var header = BuildHeader(_sampleRate, _channels, _bytesPerSample * 8, dataLength);
         _stream.Seek(0, SeekOrigin.Begin);
         _stream.Write(header, 0, header.Length);
         _stream.Seek(0, SeekOrigin.End);
@@ -91,7 +101,7 @@ public class WavFileWriter : IDisposable
     {
         if (_isDisposed || count <= 0) return;
 
-        int byteCount = count * 2;
+        int byteCount = count * _bytesPerSample;
         if (_scratch.Length < byteCount) _scratch = new byte[byteCount];
 
         float chunkMax = 0f;
@@ -104,9 +114,19 @@ public class WavFileWriter : IDisposable
             float abs = Math.Abs(f);
             if (abs > chunkMax) chunkMax = abs;
 
-            short pcm = (short)MathF.Round(f * 32767f);
-            _scratch[2 * i] = (byte)pcm;
-            _scratch[2 * i + 1] = (byte)(pcm >> 8);
+            if (_bytesPerSample == 2)
+            {
+                short pcm = (short)MathF.Round(f * 32767f);
+                _scratch[2 * i] = (byte)pcm;
+                _scratch[2 * i + 1] = (byte)(pcm >> 8);
+            }
+            else
+            {
+                int pcm = (int)MathF.Round(f * 8388607f);
+                _scratch[3 * i] = (byte)pcm;
+                _scratch[3 * i + 1] = (byte)(pcm >> 8);
+                _scratch[3 * i + 2] = (byte)(pcm >> 16);
+            }
 
             _bucketSumSquares += (double)f * f;
             if (++_bucketFill >= _bucketSamples)
@@ -132,7 +152,7 @@ public class WavFileWriter : IDisposable
         if (_isDisposed || samplesToTrim <= 0) return;
 
         long targetSamples = Math.Max(0, _totalSamplesWritten - samplesToTrim);
-        long newFileLength = 44 + targetSamples * 2L;
+        long newFileLength = HeaderSize + targetSamples * _bytesPerSample;
 
         _stream.SetLength(newFileLength);
         _totalSamplesWritten = targetSamples;

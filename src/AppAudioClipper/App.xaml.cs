@@ -7,10 +7,13 @@ namespace AppAudioClipper;
 public partial class App : Application
 {
     // Logs live in the user's local app data: the install folder may be read-only (e.g. Program Files)
-    private static readonly string LogDir = Path.Combine(
+    public static readonly string LogDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AppAudioClipper", "logs");
     private static readonly string LogFile = Path.Combine(LogDir, "startup.log");
     private static bool _errorDialogShown;
+    private static readonly object LogLock = new();
+
+    public static string Version => typeof(App).Assembly.GetName().Version?.ToString(3) ?? "unknown";
 
     // Only one copy may run: a second copy's crash recovery would treat the first copy's live
     // recording folder as abandoned and could delete it.
@@ -20,9 +23,12 @@ public partial class App : Application
     {
         try
         {
-            Directory.CreateDirectory(LogDir);
-            File.AppendAllText(LogFile, $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
-            Console.WriteLine($"[AppAudioClipper] {message}");
+            lock (LogLock) // audio, export and UI threads all log
+            {
+                Directory.CreateDirectory(LogDir);
+                File.AppendAllText(LogFile, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}{Environment.NewLine}");
+            }
+            Console.WriteLine($"[Floe] {message}");
         }
         catch { }
     }
@@ -43,7 +49,8 @@ public partial class App : Application
         try
         {
             var info = new FileInfo(LogFile);
-            if (info.Exists && info.Length > 512 * 1024) info.Delete();
+            // Keep the previous log: it usually holds the problem being reported
+            if (info.Exists && info.Length > 512 * 1024) info.MoveTo(LogFile + ".old", overwrite: true);
         }
         catch { }
     }
@@ -66,7 +73,7 @@ public partial class App : Application
 
         TrimLogFile();
         Log("=================================================");
-        Log(" [Floe] Application initializing...");
+        Log($" Floe {Version} starting on {Environment.OSVersion.VersionString}");
         Log("=================================================");
 
         AppDomain.CurrentDomain.UnhandledException += (s, args) =>

@@ -1,0 +1,167 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using AppAudioClipper.ViewModels;
+using Forms = System.Windows.Forms;
+
+namespace AppAudioClipper;
+
+/// <summary>Tray icon, global hotkeys and the window's mouse and keyboard handlers.</summary>
+public partial class MainWindow
+{
+    private const int WM_HOTKEY = 0x0312;
+    private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
+    private const int RecordHotkey = 1, SplitHotkey = 2;
+
+    [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
+    [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    private Forms.NotifyIcon? _tray;
+
+    private MainViewModel? Vm => DataContext as MainViewModel;
+
+    private void SetUpShell()
+    {
+        SourceInitialized += (_, _) =>
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            HwndSource.FromHwnd(hwnd)?.AddHook(OnWindowMessage);
+            bool ok = RegisterHotKey(hwnd, RecordHotkey, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'R');
+            ok &= RegisterHotKey(hwnd, SplitHotkey, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'S');
+            if (!ok) App.Log("A global hotkey is already used by another program.");
+            CreateTrayIcon();
+        };
+
+        Closed += (_, _) =>
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            UnregisterHotKey(hwnd, RecordHotkey);
+            UnregisterHotKey(hwnd, SplitHotkey);
+            _tray?.Dispose();
+            _tray = null;
+        };
+
+        PreviewKeyDown += OnShortcutKey;
+    }
+
+    private IntPtr OnWindowMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != WM_HOTKEY) return IntPtr.Zero;
+        handled = true;
+        if (wParam == RecordHotkey) ToggleRecordingFromOutside();
+        else if (wParam == SplitHotkey) Vm?.SplitNow();
+        return IntPtr.Zero;
+    }
+
+    private void ToggleRecordingFromOutside()
+    {
+        if (Vm is not { } vm || MainViewModel.IsShowingDialog) return;
+        // Starting may need to ask about unexported clips: the question has to be visible
+        if (!vm.IsSessionActive && vm.UnexportedCount > 0) ShowFromTray();
+        vm.ToggleRecording();
+    }
+
+    private void ShowFromTray()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Show();
+        Activate();
+    }
+
+    private void CreateTrayIcon()
+    {
+        try
+        {
+            using var stream = Application.GetResourceStream(new Uri("pack://application:,,,/Floe;component/Assets/Floe.ico")).Stream;
+            var menu = new Forms.ContextMenuStrip();
+            menu.Items.Add("Open Floe", null, (_, _) => ShowFromTray());
+            menu.Items.Add("Start / stop recording\tCtrl+Alt+R", null, (_, _) => ToggleRecordingFromOutside());
+            menu.Items.Add("Split clip now\tCtrl+Alt+S", null, (_, _) => Vm?.SplitNow());
+            menu.Items.Add("Exit", null, (_, _) => Close());
+
+            _tray = new Forms.NotifyIcon
+            {
+                Icon = new System.Drawing.Icon(stream),
+                Text = "Floe",
+                ContextMenuStrip = menu,
+                Visible = true
+            };
+            _tray.DoubleClick += (_, _) => ShowFromTray();
+
+            if (Vm is { } vm)
+            {
+                vm.PropertyChanged += (_, e) =>
+                {
+                    if (_tray == null) return;
+                    if (e.PropertyName == nameof(MainViewModel.IsSessionActive))
+                    {
+                        _tray.Text = vm.IsSessionActive ? "Floe: recording" : "Floe";
+                        // Hotkeys work while another app has focus, so confirm out loud
+                        if (!IsActive) Notify(vm.IsSessionActive ? "Recording started" : "Recording stopped");
+                    }
+                    else if (e.PropertyName == nameof(MainViewModel.AlertText) && vm.AlertText.Length > 0 && !IsActive)
+                    {
+                        Notify(vm.AlertText);
+                    }
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log($"Tray icon unavailable: {ex}");
+        }
+    }
+
+    private void Notify(string text) =>
+        _tray?.ShowBalloonTip(3000, "Floe", text.Length > 250 ? text[..250] : text, Forms.ToolTipIcon.None);
+
+    private void OnShortcutKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F1)
+        {
+            ShowAbout();
+            e.Handled = true;
+            return;
+        }
+
+        if (Keyboard.Modifiers != ModifierKeys.Control || Vm is not { IsReviewing: true }) return;
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is not CapturedClipViewModel clip) return;
+
+        if (e.Key == Key.Space)
+        {
+            clip.TogglePlay();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete)
+        {
+            clip.Delete();
+            e.Handled = true;
+        }
+    }
+
+    private void AppList_DropDownOpened(object? sender, EventArgs e) => _ = Vm?.RefreshProcesses();
+
+    private void Waveform_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: CapturedClipViewModel clip } element)
+        {
+            clip.SeekAndPlay(e.GetPosition(element).X / CapturedClipViewModel.WaveformWidth);
+        }
+    }
+
+    private void ClipMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button) return;
+        menu.DataContext = button.DataContext;
+        menu.PlacementTarget = button;
+        menu.IsOpen = true;
+    }
+
+    private void About_Click(object sender, RoutedEventArgs e) => ShowAbout();
+
+    private void ShowAbout() => new AboutWindow { Owner = this }.ShowDialog();
+}

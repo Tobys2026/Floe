@@ -12,6 +12,7 @@ public sealed class AppSettings
     public string? ExportDirectory { get; set; }
     public bool UseTrackDetection { get; set; } = true;
     public string PrefixText { get; set; } = "Clip_";
+    public ExportFormat ExportFormat { get; set; } = ExportFormat.Wav16;
 }
 
 /// <summary>Reads/writes <see cref="AppSettings"/> as JSON in %LocalAppData%\AppAudioClipper.</summary>

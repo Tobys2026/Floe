@@ -101,6 +101,9 @@ public class AudioDspProcessor : IDisposable
         }
     }
 
+    /// <summary>Bit depth of the clip files (16 or 24).</summary>
+    public int BitsPerSample { get; set; } = 16;
+
     /// <summary>When true, only level metering runs (no clip detection or WAV writing).</summary>
     public bool MeterOnly { get; set; }
 
@@ -149,6 +152,22 @@ public class AudioDspProcessor : IDisposable
                 _activeClipTrackName = trackName;
                 return;
             }
+
+            int trimMs = _state == DspState.SilenceWatch
+                ? (int)Math.Max(0, _silenceElapsedMs - TailKeepDurationMs)
+                : 0;
+            FinalizeActiveClip(_sampleRate, _channels, trimMs, partialEnd: false);
+            _state = DspState.Idle;
+            RaiseState();
+        }
+    }
+
+    /// <summary>Ends the current clip right away; the next sound starts a new one.</summary>
+    public void SplitNow()
+    {
+        lock (_lock)
+        {
+            if (_faulted || _activeWriter == null) return;
 
             int trimMs = _state == DspState.SilenceWatch
                 ? (int)Math.Max(0, _silenceElapsedMs - TailKeepDurationMs)
@@ -345,7 +364,7 @@ public class AudioDspProcessor : IDisposable
         string clipFileName = $"raw_clip_{_clipCounter:D4}.wav";
         string clipPath = Path.Combine(_sessionTempDir, clipFileName);
 
-        _activeWriter = new WavFileWriter(clipPath, sampleRate, channels);
+        _activeWriter = new WavFileWriter(clipPath, sampleRate, channels, BitsPerSample);
         _activeClipTrackName = _currentTrackName;
         _loudMs = chunkDurationMs;
         // Sound already playing the moment the processor started means we joined mid-track

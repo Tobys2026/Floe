@@ -12,6 +12,13 @@ public class AudioProcessInfo : ObservableObject
     public bool HasActiveAudio { get; set; }
     public ImageSource? Icon { get; set; }
 
+    private string _friendlyName = string.Empty;
+    public string FriendlyName
+    {
+        get => _friendlyName.Length > 0 ? _friendlyName : ProcessName;
+        set => _friendlyName = value;
+    }
+
     /// <summary>Updated periodically so apps that show the song in their title (e.g. Spotify) don't go stale.</summary>
     public string WindowTitle
     {
@@ -29,11 +36,7 @@ public class AudioProcessInfo : ObservableObject
     {
         get
         {
-            if (!string.IsNullOrWhiteSpace(WindowTitle))
-            {
-                return $"{WindowTitle} ({ProcessName} - PID {Pid})";
-            }
-            return $"{ProcessName} (PID {Pid})";
+            return string.IsNullOrWhiteSpace(WindowTitle) ? FriendlyName : $"{FriendlyName}: {WindowTitle}";
         }
     }
 

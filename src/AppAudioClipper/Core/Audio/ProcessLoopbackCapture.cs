@@ -37,6 +37,7 @@ public class ProcessLoopbackCapture : IDisposable
     // If Windows delivers no packets for this long, the app has gone quiet: feed the DSP real-time silence
     // so silence timers keep advancing instead of freezing.
     private const int IdleSilenceInjectionMs = 250;
+    private const int MaxInjectedSilenceMs = 1000;
 
     private readonly int _sampleRate = CaptureSampleRate;
     private readonly int _channels = CaptureChannels;
@@ -334,13 +335,17 @@ public class ProcessLoopbackCapture : IDisposable
         long idleMs = sinceLastAudio.ElapsedMilliseconds;
         if (idleMs < IdleSilenceInjectionMs) return;
 
-        int frames = (int)(idleMs * _sampleRate / 1000);
+        int frames = SilenceFrames(idleMs, _sampleRate);
         int totalSamples = frames * _channels;
         var chunk = _queue.RentChunk(totalSamples, _channels, _sampleRate);
         Array.Clear(chunk.Samples, 0, totalSamples);
         _queue.Enqueue(chunk);
         sinceLastAudio.Restart();
     }
+
+    // Capped: after sleep/resume the gap can be hours, which would be gigabytes (or overflow) in one buffer.
+    public static int SilenceFrames(long idleMs, int sampleRate) =>
+        (int)(Math.Min(idleMs, MaxInjectedSilenceMs) * sampleRate / 1000);
 
     private static void ThrowIfFailed(int hr, string operation)
     {
@@ -422,7 +427,7 @@ public class ProcessLoopbackCapture : IDisposable
         catch (Exception ex)
         {
             // e.g. the disk filled up; carry on so everything below still gets released
-            Debug.WriteLine($"Final clip flush failed: {ex.Message}");
+            App.Log($"Final clip flush failed: {ex}");
         }
     }
 

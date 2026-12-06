@@ -90,7 +90,9 @@ class Program
             var window = new MainWindow();
             Console.WriteLine("Calling window.Show()...");
             window.Show();
-            Console.WriteLine($"window.Show() passed! IsVisible: {window.IsVisible}, IsLoaded: {window.IsLoaded}");
+            Assert(window.IsVisible, "Main window shows");
+            TestReviewWorkflow((ViewModels.MainViewModel)window.DataContext);
+            new AboutWindow().Close();
             window.Close();
         }
         catch (Exception ex)
@@ -103,6 +105,72 @@ class Program
             }
             Console.WriteLine(ex.StackTrace);
             Console.ResetColor();
+            Assert(false, "WPF window and review workflow", ex.Message);
+        }
+    }
+
+    static void TestReviewWorkflow(ViewModels.MainViewModel vm)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "AppAudioClipper_Test_Review");
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var add = typeof(ViewModels.MainViewModel).GetMethod("AddClipViewModel",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            for (int i = 1; i <= 2; i++)
+            {
+                string path = Path.Combine(dir, $"raw_clip_{i:D4}.wav");
+                using (var w = new WavFileWriter(path, 48000, 2, 24))
+                {
+                    w.WriteSamples(Enumerable.Repeat(0.25f, 96000).ToArray(), 0, 96000);
+                }
+                add.Invoke(vm, new object[] { ClipRecovery.TryLoadClip(path)! });
+            }
+            vm.ClipCount = vm.Clips.Count;
+
+            vm.DeselectAll();
+            Assert(vm.UnexportedCount == 2, "Unticked clips still count as unexported");
+            vm.SelectAll();
+
+            vm.IsSessionActive = true;
+            vm.ShowReview();
+            Assert(vm.IsSessionActive && !vm.IsReviewing, "Review tab never ends a recording");
+            vm.IsSessionActive = false;
+
+            string first = vm.Clips[0].TempFilePath;
+            vm.Clips[0].Delete();
+            Assert(vm.Clips.Count == 1 && File.Exists(first), "Delete keeps the audio for undo");
+            vm.Undo();
+            Assert(vm.Clips.Count == 2 && vm.Clips[0].TempFilePath == first, "Undo restores the deleted clip in place");
+
+            vm.PrefixText = "VO";
+            string before = vm.Clips[1].CustomName;
+            vm.ApplyPrefix();
+            vm.Undo();
+            Assert(vm.Clips[1].CustomName == before, "Undo restores names after a bulk rename");
+
+            vm.Clips[0].CursorFraction = 0.5;
+            vm.Clips[0].Edit(ViewModels.ClipEdit.Split);
+            Assert(vm.Clips.Count == 3 && vm.Clips[0].DurationMs == 500, "Split at playhead makes two clips");
+            vm.Clips[0].Edit(ViewModels.ClipEdit.MergeWithNext);
+            Assert(vm.Clips.Count == 2 && vm.Clips[0].DurationMs == 1000, "Merge joins them again");
+            vm.Clips[0].CursorFraction = 0.25;
+            vm.Clips[0].Edit(ViewModels.ClipEdit.TrimStart);
+            Assert(vm.Clips[0].DurationMs == 750, "Trim start removes audio before the playhead");
+            vm.Undo();
+            vm.Undo();
+            vm.Undo();
+            Assert(vm.Clips.Count == 2 && vm.Clips[0].TempFilePath == first, "Undo walks back through every edit");
+            Assert(ClipRecovery.LoadClips(dir).Count == 2, "Crash recovery sees only the clips still in the list");
+        }
+        finally
+        {
+            foreach (var clip in vm.Clips) clip.Release();
+            vm.Clips.Clear();
+            vm.ClipCount = 0;
+            vm.IsReviewing = false;
+            try { Directory.Delete(dir, true); } catch { }
         }
     }
 

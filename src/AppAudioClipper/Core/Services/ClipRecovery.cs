@@ -19,6 +19,10 @@ public static class ClipRecovery
     /// <summary>Marker written next to a raw clip once it has been exported, so a crash doesn't offer it again.</summary>
     public static string ExportedMarkerPath(string rawClipPath) => Path.ChangeExtension(rawClipPath, ".exported");
 
+    /// <summary>Marker for a clip the user deleted or edited away. The audio stays until the session is
+    /// discarded so the change can be undone.</summary>
+    public static string DeletedMarkerPath(string rawClipPath) => Path.ChangeExtension(rawClipPath, ".deleted");
+
     public static List<string> FindOrphanedSessionDirs(string? currentSessionDir)
     {
         var result = new List<string>();
@@ -71,6 +75,7 @@ public static class ClipRecovery
             foreach (var file in files)
             {
                 if (File.Exists(ExportedMarkerPath(file))) continue; // already safe in the export folder
+                if (File.Exists(DeletedMarkerPath(file))) continue;
 
                 try
                 {
@@ -92,10 +97,10 @@ public static class ClipRecovery
     }
 
     /// <summary>
-    /// Returns null for files that hold no usable audio (empty, not a 16-bit PCM WAV). Throws on I/O errors.
+    /// Returns null for files that hold no usable audio (empty, not a 16/24-bit PCM WAV). Throws on I/O errors.
     /// Streams the file, so multi-gigabyte clips neither fail nor need to fit in memory.
     /// </summary>
-    private static CapturedClip? TryLoadClip(string path)
+    public static CapturedClip? TryLoadClip(string path)
     {
         using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, 1 << 16);
         if (fs.Length <= HeaderSize) return null;
@@ -111,14 +116,15 @@ public static class ClipRecovery
         int channels = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(22));
         int sampleRate = (int)BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(24));
         int bitsPerSample = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(34));
-        if (channels <= 0 || sampleRate <= 0 || bitsPerSample != 16) return null;
+        if (channels <= 0 || sampleRate <= 0 || (bitsPerSample != 16 && bitsPerSample != 24)) return null;
+        int bytesPerSample = bitsPerSample / 8;
 
         // A crash leaves the header unpatched (data length 0): trust the real file length instead
-        long blockAlign = 2L * channels;
+        long blockAlign = (long)bytesPerSample * channels;
         long maxData = (uint.MaxValue - 36L) / blockAlign * blockAlign;
         long dataBytes = Math.Min((fs.Length - HeaderSize) / blockAlign * blockAlign, maxData);
         if (dataBytes <= 0) return null;
-        long totalSamples = dataBytes / 2;
+        long totalSamples = dataBytes / bytesPerSample;
 
         PatchHeader(fs, (uint)dataBytes);
 
@@ -130,7 +136,7 @@ public static class ClipRecovery
         float peak = 0;
 
         fs.Seek(HeaderSize, SeekOrigin.Begin);
-        var buffer = new byte[1 << 16]; // even size, and dataBytes is even, so samples never straddle reads
+        var buffer = new byte[(1 << 16) / bytesPerSample * bytesPerSample]; // samples never straddle reads
         long remaining = dataBytes;
         while (remaining > 0)
         {
@@ -138,9 +144,11 @@ public static class ClipRecovery
             fs.ReadExactly(buffer, 0, n);
             remaining -= n;
 
-            for (int i = 0; i < n; i += 2)
+            for (int i = 0; i < n; i += bytesPerSample)
             {
-                float f = BinaryPrimitives.ReadInt16LittleEndian(buffer.AsSpan(i)) / 32768f;
+                float f = bytesPerSample == 2
+                    ? BinaryPrimitives.ReadInt16LittleEndian(buffer.AsSpan(i)) / 32768f
+                    : (buffer[i] | buffer[i + 1] << 8 | (sbyte)buffer[i + 2] << 16) / 8388608f;
                 float a = Math.Abs(f);
                 if (a > peak) peak = a;
                 sumSq += f * f;
@@ -174,7 +182,9 @@ public static class ClipRecovery
         }
 
         string fileName = Path.GetFileNameWithoutExtension(path);
-        int index = int.TryParse(fileName.AsSpan("raw_clip_".Length), out int num) ? num : 0;
+        // "raw_clip_0003" or an edited "raw_clip_0003-001"
+        string number = fileName.Length > "raw_clip_".Length ? fileName["raw_clip_".Length..].Split('-')[0] : "";
+        int index = int.TryParse(number, out int num) ? num : 0;
         string defaultName = $"Clip_{index:D3}";
 
         string name = defaultName;

@@ -123,10 +123,112 @@ public partial class MainViewModel : ObservableObject
     partial void OnIsSessionActiveChanged(bool value)
     {
         OnPropertyChanged(nameof(IsNotSessionActive));
+        // Stop the PC sleeping mid-recording. Per thread, and this always runs on the UI thread.
+        SetThreadExecutionState(value ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED : ES_CONTINUOUS);
     }
 
-    /// <summary>Clips the user wants to export that haven't been exported yet.</summary>
-    public int UnexportedCount => Clips.Count(c => c.SelectedForExport && !_exportedClipIds.Contains(c.Id));
+    private const uint ES_CONTINUOUS = 0x80000000;
+    private const uint ES_SYSTEM_REQUIRED = 0x00000001;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint flags);
+
+    /// <summary>A problem the user must see; shown as a banner on both views until dismissed.</summary>
+    [ObservableProperty]
+    private string _alertText = string.Empty;
+
+    private void Alert(string message, Exception? ex = null)
+    {
+        App.Log(ex == null ? message : $"{message} {ex}");
+        AlertText = message;
+        StatusMessage = message;
+    }
+
+    [RelayCommand]
+    public void DismissAlert() => AlertText = string.Empty;
+
+    /// <summary>Shown while recording if the chosen app hasn't made a sound yet.</summary>
+    [ObservableProperty]
+    private string _silentSourceText = string.Empty;
+
+    private bool _heardSound;
+    private uint _capturedPid;
+    private string _capturedName = string.Empty;
+    private double _lastProcessCheck;
+
+    /// <summary>Notices when the recorded app has closed: Windows keeps "capturing" silence otherwise.</summary>
+    private void CheckCapturedApp()
+    {
+        double now = _meterClock.Elapsed.TotalSeconds;
+        if (now - _lastProcessCheck < 2.0) return;
+        _lastProcessCheck = now;
+
+        if (ProcessEnumerator.IsRunning(_capturedPid)) return;
+
+        if (IsSessionActive)
+        {
+            StopSession();
+            Alert($"{_capturedName} closed, so recording stopped. What was captured is ready to review.");
+            _ = RefreshProcesses();
+        }
+        else if (IsMonitoringOnly)
+        {
+            StopMonitoringOnly();
+            Alert($"{_capturedName} closed.");
+            _ = RefreshProcesses();
+        }
+    }
+
+    private void RememberCapturedApp(AudioProcessInfo app)
+    {
+        _capturedPid = app.Pid;
+        _capturedName = app.FriendlyName;
+    }
+
+    public IReadOnlyList<KeyValuePair<ExportFormat, string>> ExportFormats { get; } = new[]
+    {
+        new KeyValuePair<ExportFormat, string>(ExportFormat.Wav16, "WAV 16-bit"),
+        new KeyValuePair<ExportFormat, string>(ExportFormat.Wav24, "WAV 24-bit"),
+        new KeyValuePair<ExportFormat, string>(ExportFormat.Flac, "FLAC"),
+        new KeyValuePair<ExportFormat, string>(ExportFormat.Mp3, "MP3"),
+    };
+
+    [ObservableProperty]
+    private ExportFormat _exportFormat = ExportFormat.Wav16;
+
+    [RelayCommand]
+    public void ApplyPreset(string preset)
+    {
+        bool music = preset == "Music";
+        SilenceThresholdDb = music ? -50.0f : -45.0f;
+        MaxSilenceDurationSeconds = music ? 2.0f : 1.0f;
+        if (!IsSessionActive) UseTrackDetection = music;
+        StatusMessage = $"{preset} settings applied.";
+    }
+
+    [RelayCommand]
+    public void ToggleRecording()
+    {
+        if (IsSessionActive) StopSession();
+        else if (StartSessionCommand.CanExecute(null)) StartSessionCommand.Execute(null);
+    }
+
+    [RelayCommand]
+    public void SplitNow()
+    {
+        if (!IsSessionActive) return;
+        try
+        {
+            _dspProcessor?.SplitNow();
+        }
+        catch (Exception ex)
+        {
+            Alert($"Couldn't split the clip: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>Clips not exported yet, ticked or not: closing or re-recording would delete all of them.</summary>
+    public int UnexportedCount => Clips.Count(c => !_exportedClipIds.Contains(c.Id));
 
     private TrackMonitor? _trackMonitor;
 
@@ -186,6 +288,8 @@ public partial class MainViewModel : ObservableObject
         PrefixText = settings.PrefixText ?? "Clip_";
         ExportDirectory = string.IsNullOrWhiteSpace(settings.ExportDirectory) ? defaultMusicDir : settings.ExportDirectory;
 
+        ExportFormat = Enum.IsDefined(settings.ExportFormat) ? settings.ExportFormat : ExportFormat.Wav16;
+
         UpdateThresholdPercentage();
 
         // Run process discovery asynchronously so window renders instantly
@@ -197,7 +301,14 @@ public partial class MainViewModel : ObservableObject
         _titleRefreshTimer.Start();
 
         _sessionTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
-        _sessionTimer.Tick += (_, _) => UpdateSessionElapsed();
+        _sessionTimer.Tick += (_, _) =>
+        {
+            UpdateSessionElapsed();
+            CheckCapturedApp();
+            SilentSourceText = IsSessionActive && !_heardSound && _sessionClock.Elapsed.TotalSeconds > 10
+                ? $"No sound from {_capturedName} yet. Check it is playing, or lower the silence threshold."
+                : string.Empty;
+        };
     }
 
     private void UpdateSessionElapsed()
@@ -256,10 +367,20 @@ public partial class MainViewModel : ObservableObject
     private static MessageBoxResult ShowMessage(string text, string caption, MessageBoxButton button, MessageBoxImage icon)
     {
         var owner = Application.Current?.MainWindow;
-        return owner is { IsLoaded: true, IsVisible: true }
-            ? MessageBox.Show(owner, text, caption, button, icon)
-            : MessageBox.Show(text, caption, button, icon);
+        IsShowingDialog = true;
+        try
+        {
+            return owner is { IsLoaded: true, IsVisible: true }
+                ? MessageBox.Show(owner, text, caption, button, icon)
+                : MessageBox.Show(text, caption, button, icon);
+        }
+        finally
+        {
+            IsShowingDialog = false;
+        }
     }
+
+    public static bool IsShowingDialog { get; private set; }
 
     private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
     {
@@ -305,6 +426,7 @@ public partial class MainViewModel : ObservableObject
             // Enumeration touches COM, process handles and icons: keep it off the UI thread
             var processes = await Task.Run(ProcessEnumerator.EnumerateProcesses);
             var prevPid = SelectedProcess?.Pid;
+            var prevName = SelectedProcess?.ProcessName;
 
             AvailableProcesses.Clear();
             foreach (var proc in processes)
@@ -314,7 +436,9 @@ public partial class MainViewModel : ObservableObject
 
             if (prevPid.HasValue)
             {
+                // Same process, else the same app after a restart
                 SelectedProcess = AvailableProcesses.FirstOrDefault(p => p.Pid == prevPid.Value)
+                                  ?? AvailableProcesses.FirstOrDefault(p => p.ProcessName == prevName)
                                   ?? AvailableProcesses.FirstOrDefault();
             }
             else
@@ -369,6 +493,7 @@ public partial class MainViewModel : ObservableObject
             // 2. Initialize DSP processor
             _dspProcessor = new AudioDspProcessor(_currentSessionDir)
             {
+                BitsPerSample = 24,
                 SilenceThresholdDb = SilenceThresholdDb,
                 MaxSilenceDurationMs = (int)(MaxSilenceDurationSeconds * 1000.0f)
             };
@@ -384,7 +509,8 @@ public partial class MainViewModel : ObservableObject
             }
 
             // 3. Initialize & Start WASAPI Capture
-            _captureEngine = new ProcessLoopbackCapture(SelectedProcess.Pid, _dspProcessor);
+            var target = SelectedProcess;
+            _captureEngine = new ProcessLoopbackCapture(target.Pid, _dspProcessor);
             _captureEngine.CaptureError += OnCaptureError;
             _captureEngine.DropoutDetected += OnDropoutDetected;
             await _captureEngine.StartAsync();
@@ -394,6 +520,9 @@ public partial class MainViewModel : ObservableObject
             BatchExporter.CleanupSessionDirectory(previousSessionDir);
             CleanupRecoveredDirs();
             DropoutText = string.Empty;
+            AlertText = string.Empty;
+            RememberCapturedApp(target);
+            _heardSound = false;
             _sessionClock.Restart();
             UpdateSessionElapsed();
             _sessionTimer.Start();
@@ -401,7 +530,9 @@ public partial class MainViewModel : ObservableObject
             IsReviewing = false;
             StateBadgeText = "WAITING FOR AUDIO";
             StateBadgeColor = CornflowerBrush;
-            StatusMessage = $"Recording audio from {SelectedProcess.DisplayName}...";
+            StatusMessage = $"Recording audio from {target.DisplayName}...";
+            App.Log($"Recording started: {target.ProcessName}");
+            WarnIfDiskLow();
         }
         catch (OperationCanceledException)
         {
@@ -417,9 +548,10 @@ public partial class MainViewModel : ObservableObject
             BatchExporter.CleanupSessionDirectory(_currentSessionDir); // the new, empty folder
             _currentSessionDir = previousSessionDir;                   // previous clips stay playable/exportable
             NowPlayingText = string.Empty;
-            StatusMessage = "Failed to start recording.";
-            ShowMessage($"Failed to start audio loopback capture:\n\n{ex.Message}\n\nMake sure the selected process is still running.",
-                "Capture Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            string hint = Environment.OSVersion.Version.Build < 20348
+                ? "Per-app recording is only officially supported on Windows 11."
+                : "Make sure the selected app is still running.";
+            Alert($"Couldn't start recording: {ex.Message} {hint}", ex);
         }
         finally
         {
@@ -427,8 +559,25 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    private void WarnIfDiskLow()
+    {
+        try
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(Path.GetTempPath())!);
+            if (drive.AvailableFreeSpace < 3L * 1024 * 1024 * 1024)
+            {
+                Alert($"Drive {drive.Name} has only {drive.AvailableFreeSpace / (1024 * 1024)} MB free. Recording uses about 1 GB per hour.");
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log($"Free space check failed: {ex.Message}");
+        }
+    }
+
     private void ClearClips()
     {
+        ClearUndo();
         foreach (var clip in Clips)
         {
             clip.Release(); // closes the file so the folder can be deleted
@@ -505,6 +654,7 @@ public partial class MainViewModel : ObservableObject
         UpdateSessionElapsed();
 
         IsSessionActive = false;
+        SilentSourceText = string.Empty;
         ResetMeters();
         StateBadgeText = "SESSION ENDED";
         StateBadgeColor = DarkSlateBrush;
@@ -569,7 +719,7 @@ public partial class MainViewModel : ObservableObject
             {
                 StopMonitoringOnly();
             }
-            StatusMessage = $"Audio capture stopped unexpectedly: {ex.Message}";
+            Alert($"Recording stopped unexpectedly: {ex.Message}", ex);
         });
     }
 
@@ -607,6 +757,7 @@ public partial class MainViewModel : ObservableObject
 
         if (e.Dbfs >= SilenceThresholdDb)
         {
+            _heardSound = true;
             SignalStatusText = "AUDIO ACTIVE (ABOVE THRESHOLD)";
             SignalStatusColor = EmeraldBrush;
         }
@@ -677,6 +828,8 @@ public partial class MainViewModel : ObservableObject
             await _captureEngine.StartAsync();
 
             IsMonitoringOnly = true;
+            RememberCapturedApp(SelectedProcess);
+            _sessionTimer.Start();
             StatusMessage = $"Live monitoring audio from {SelectedProcess.DisplayName}...";
         }
         catch (Exception ex)
@@ -692,6 +845,7 @@ public partial class MainViewModel : ObservableObject
 
     private void StopMonitoringOnly()
     {
+        _sessionTimer.Stop();
         TearDownCapture();
         BatchExporter.CleanupSessionDirectory(_monitorDir);
         _monitorDir = string.Empty;
@@ -859,40 +1013,22 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
-    private void AddClipViewModel(CapturedClip clip)
+    private void AddClipViewModel(CapturedClip clip) => Clips.Add(CreateClipViewModel(clip));
+
+    private CapturedClipViewModel CreateClipViewModel(CapturedClip clip)
     {
         var vm = new CapturedClipViewModel(clip);
-        vm.PlaybackRequested += (s, _) =>
+        vm.PlaybackRequested += (_, _) =>
         {
             // Stop other clips when one starts playing
             foreach (var other in Clips)
             {
-                if (other != vm && other.IsPlaying)
-                {
-                    other.Stop();
-                }
+                if (other != vm && other.IsPlaying) other.Stop();
             }
         };
-
-        vm.DeleteRequested += (s, _) =>
-        {
-            if (IsExporting)
-            {
-                StatusMessage = "Wait for the export to finish before deleting clips.";
-                return;
-            }
-
-            Clips.Remove(vm);
-            try
-            {
-                if (File.Exists(vm.TempFilePath)) File.Delete(vm.TempFilePath);
-            }
-            catch { }
-            ClipCount = Clips.Count;
-            UpdateSessionTotals();
-        };
-
-        Clips.Add(vm);
+        vm.DeleteRequested += (_, _) => DeleteClip(vm);
+        vm.EditRequested += (_, edit) => EditClip(vm, edit);
+        return vm;
     }
 
     private void UpdateSessionTotals()
@@ -900,27 +1036,6 @@ public partial class MainViewModel : ObservableObject
         long totalMs = Clips.Sum(c => c.DurationMs);
         var ts = TimeSpan.FromMilliseconds(totalMs);
         TotalSessionDuration = $"{(int)ts.TotalMinutes:D2}:{ts.Seconds:D2}";
-    }
-
-    [RelayCommand]
-    public void ApplyPrefix()
-    {
-        if (string.IsNullOrWhiteSpace(PrefixText)) return;
-
-        // "VO_Line_" -> VO_Line_001, "VO_Line" -> VO_Line_001
-        string prefix = PrefixText.Trim();
-        string separator = prefix.EndsWith('_') || prefix.EndsWith('-') ? string.Empty : "_";
-
-        int index = 1;
-        foreach (var clip in Clips)
-        {
-            if (clip.SelectedForExport)
-            {
-                clip.CustomName = $"{prefix}{separator}{index:D3}";
-                index++;
-            }
-        }
-        StatusMessage = $"Applied prefix '{prefix}' to {index - 1} clips.";
     }
 
     [RelayCommand]
@@ -967,6 +1082,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         string targetDir = ExportDirectory;
+        var format = ExportFormat;
         StatusMessage = $"Exporting {selected.Count} clip(s)...";
 
         BatchExportResult result;
@@ -974,7 +1090,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             // File copies of song-length clips can take a while; keep the window responsive
-            result = await Task.Run(() => BatchExporter.ExportClips(selected, targetDir));
+            result = await Task.Run(() => BatchExporter.ExportClips(selected, targetDir, format));
         }
         finally
         {
@@ -982,6 +1098,8 @@ public partial class MainViewModel : ObservableObject
         }
 
         foreach (var id in result.ExportedClipIds) _exportedClipIds.Add(id);
+        foreach (var clip in Clips) clip.IsExported = _exportedClipIds.Contains(clip.Id);
+        App.Log($"Export: {result.ExportedCount} ok, {result.Errors.Count} failed, format {format}.");
         StatusMessage = $"Exported {result.ExportedCount} clips to {targetDir}.";
         SaveSettings();
 
@@ -1025,7 +1143,8 @@ public partial class MainViewModel : ObservableObject
             MaxSilenceDurationSeconds = MaxSilenceDurationSeconds,
             ExportDirectory = ExportDirectory,
             UseTrackDetection = UseTrackDetection,
-            PrefixText = PrefixText
+            PrefixText = PrefixText,
+            ExportFormat = ExportFormat
         });
     }
 
@@ -1052,14 +1171,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void ShowReview()
     {
-        if (IsSessionActive)
-        {
-            StopSession();
-        }
-        else
-        {
-            IsReviewing = true;
-        }
+        if (!IsSessionActive) IsReviewing = true; // never ends a recording; Stop does that
     }
 
     [RelayCommand]

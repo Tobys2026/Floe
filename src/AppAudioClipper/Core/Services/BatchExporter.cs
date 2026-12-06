@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
+using Windows.Media.MediaProperties;
+using Windows.Media.Transcoding;
+using Windows.Storage;
 using AppAudioClipper.Core.Models;
 
 namespace AppAudioClipper.Core.Services;
@@ -15,8 +19,23 @@ public class BatchExportResult
     public List<Guid> ExportedClipIds { get; } = new();
 }
 
+public enum ExportFormat
+{
+    Wav16,
+    Wav24,
+    Flac,
+    Mp3
+}
+
 public class BatchExporter
 {
+    public static string Extension(ExportFormat format) => format switch
+    {
+        ExportFormat.Flac => ".flac",
+        ExportFormat.Mp3 => ".mp3",
+        _ => ".wav"
+    };
+
     private static readonly char[] InvalidChars = Path.GetInvalidFileNameChars()
         .Concat(new[] { '<', '>', ':', '"', '/', '\\', '|', '?', '*' })
         .Distinct()
@@ -41,9 +60,13 @@ public class BatchExporter
         }
 
         string result = sb.ToString().Trim();
-        if (result.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+        foreach (var extension in new[] { ".wav", ".mp3", ".flac" })
         {
-            result = result[..^4];
+            if (result.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            {
+                result = result[..^extension.Length];
+                break;
+            }
         }
         // Windows silently drops trailing dots/spaces, which breaks collision checks
         return result.TrimEnd('.', ' ').Trim();
@@ -70,8 +93,10 @@ public class BatchExporter
         return sanitized;
     }
 
-    public static BatchExportResult ExportClips(IEnumerable<CapturedClip> clips, string targetDirectory)
+    public static BatchExportResult ExportClips(IEnumerable<CapturedClip> clips, string targetDirectory,
+        ExportFormat format = ExportFormat.Wav16)
     {
+        string ext = Extension(format);
         var result = new BatchExportResult();
 
         if (string.IsNullOrWhiteSpace(targetDirectory))
@@ -107,7 +132,7 @@ public class BatchExporter
             string baseName = SanitizeFileName(clip.EffectiveName, clip.DefaultName);
 
             // Keep the full path under the classic MAX_PATH limit (leave room for a "_999" collision suffix)
-            int maxBase = 255 - Path.GetFullPath(targetDirectory).Length - 1 - ".wav".Length - 4;
+            int maxBase = 255 - Path.GetFullPath(targetDirectory).Length - 1 - ext.Length - 4;
             if (maxBase < 8)
             {
                 result.Errors.Add($"Export folder path is too long to write '{clip.DefaultName}'.");
@@ -115,12 +140,12 @@ public class BatchExporter
             }
             if (baseName.Length > maxBase) baseName = baseName[..maxBase].TrimEnd('.', ' ');
 
-            string finalFileName = $"{baseName}.wav";
+            string finalFileName = $"{baseName}{ext}";
             int collisionIndex = 1;
 
             while (usedNames.Contains(finalFileName) || File.Exists(Path.Combine(targetDirectory, finalFileName)))
             {
-                finalFileName = $"{baseName}_{collisionIndex}.wav";
+                finalFileName = $"{baseName}_{collisionIndex}{ext}";
                 collisionIndex++;
             }
 
@@ -129,7 +154,7 @@ public class BatchExporter
 
             try
             {
-                File.Copy(clip.TempFilePath, destPath, overwrite: false);
+                WriteAs(clip.TempFilePath, destPath, format);
                 result.ExportedFiles.Add(destPath);
                 result.ExportedCount++;
                 result.ExportedClipIds.Add(clip.Id);
@@ -139,11 +164,94 @@ public class BatchExporter
             }
             catch (Exception ex)
             {
-                result.Errors.Add($"Failed to copy '{clip.DefaultName}' to '{finalFileName}': {ex.Message}");
+                result.Errors.Add($"Failed to export '{clip.DefaultName}' to '{finalFileName}': {ex.Message}");
+                App.Log($"Export of '{finalFileName}' failed: {ex}");
             }
         }
 
         return result;
+    }
+
+    private static void WriteAs(string source, string destination, ExportFormat format)
+    {
+        if (format == ExportFormat.Wav24)
+        {
+            File.Copy(source, destination, overwrite: false);
+            return;
+        }
+
+        try
+        {
+            if (format == ExportFormat.Wav16)
+            {
+                if (IsWav24(source)) WavEdit.ConvertTo16Bit(source, destination);
+                else File.Copy(source, destination, overwrite: false);
+            }
+            else
+            {
+                TranscodeAsync(source, destination, format).GetAwaiter().GetResult();
+            }
+        }
+        catch
+        {
+            // Never leave a half-written file that looks like a finished export
+            try { File.Delete(destination); } catch { }
+            throw;
+        }
+    }
+
+    private static bool IsWav24(string path)
+    {
+        try { return WavEdit.ReadFormat(path).Bits == 24; }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException) { return false; }
+    }
+
+    /// <summary>MP3 / FLAC through the encoders built into Windows, then artist and title tags.</summary>
+    private static async Task TranscodeAsync(string source, string destination, ExportFormat format)
+    {
+        var input = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(source));
+        var folder = await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(Path.GetFullPath(destination))!);
+        var output = await folder.CreateFileAsync(Path.GetFileName(destination), CreationCollisionOption.FailIfExists);
+
+        MediaEncodingProfile profile;
+        if (format == ExportFormat.Mp3)
+        {
+            profile = MediaEncodingProfile.CreateMp3(AudioEncodingQuality.High);
+        }
+        else
+        {
+            var wav = WavEdit.ReadFormat(source);
+            profile = MediaEncodingProfile.CreateFlac(AudioEncodingQuality.High);
+            profile.Audio.SampleRate = (uint)wav.SampleRate;
+            profile.Audio.ChannelCount = (uint)wav.Channels;
+            profile.Audio.BitsPerSample = (uint)wav.Bits;
+        }
+
+        var prepared = await new MediaTranscoder().PrepareFileTranscodeAsync(input, output, profile);
+        if (!prepared.CanTranscode)
+        {
+            throw new InvalidOperationException($"Windows could not encode this file ({prepared.FailureReason}).");
+        }
+        await prepared.TranscodeAsync();
+
+        try
+        {
+            var tags = await output.Properties.GetMusicPropertiesAsync();
+            var (artist, title) = SplitArtistTitle(Path.GetFileNameWithoutExtension(destination));
+            tags.Title = title;
+            if (artist.Length > 0) tags.Artist = artist;
+            await tags.SavePropertiesAsync();
+        }
+        catch (Exception ex)
+        {
+            App.Log($"Tagging '{destination}' failed (audio is fine): {ex.Message}");
+        }
+    }
+
+    public static (string Artist, string Title) SplitArtistTitle(string name)
+    {
+        int dash = name.IndexOf(" - ", StringComparison.Ordinal);
+        return dash > 0 ? (name[..dash].Trim(), name[(dash + 3)..].Trim()) : ("", name);
     }
 
     public static void CleanupSessionDirectory(string sessionTempDir)

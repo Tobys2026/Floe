@@ -149,8 +149,19 @@ public class ProcessEnumerator
         }
         catch { }
 
+        // Browsers play audio from helper processes. Capture covers a process *tree*, so list only the top
+        // process of each app: one entry, and it survives helpers restarting.
+        var parents = GetParentProcessIds();
+        var apps = GroupUnderRoot(result.Values, parents, pid => GetProcessNameByPid(pid));
+        foreach (var app in apps)
+        {
+            string? path = GetProcessExecutablePath(app.Pid);
+            app.Icon ??= ExtractIconFromPath(path);
+            app.FriendlyName = GetFriendlyName(path, app.ProcessName);
+        }
+
         // Sort: active audio first, then applications with titles, then alphabetical
-        var sorted = new List<AudioProcessInfo>(result.Values);
+        var sorted = new List<AudioProcessInfo>(apps);
         sorted.Sort((a, b) =>
         {
             if (a.HasActiveAudio != b.HasActiveAudio)
@@ -165,6 +176,97 @@ public class ProcessEnumerator
         });
 
         return sorted;
+    }
+
+    /// <summary>Merges each process into its highest ancestor that has the same executable name.</summary>
+    public static List<AudioProcessInfo> GroupUnderRoot(IEnumerable<AudioProcessInfo> processes,
+        IReadOnlyDictionary<uint, uint> parents, Func<uint, string> nameOf)
+    {
+        var apps = new Dictionary<uint, AudioProcessInfo>();
+        foreach (var info in processes)
+        {
+            uint root = info.Pid;
+            var seen = new HashSet<uint> { root }; // reused PIDs can form a loop
+            while (parents.TryGetValue(root, out uint parent) && parent != 0 && seen.Add(parent) &&
+                   string.Equals(nameOf(parent), info.ProcessName, StringComparison.OrdinalIgnoreCase))
+            {
+                root = parent;
+            }
+
+            if (!apps.TryGetValue(root, out var app))
+            {
+                apps[root] = app = new AudioProcessInfo { Pid = root, ProcessName = info.ProcessName };
+            }
+            app.HasActiveAudio |= info.HasActiveAudio;
+            app.Icon ??= info.Icon;
+            // The root's own title wins over a helper's
+            if (info.WindowTitle.Length > 0 && (app.WindowTitle.Length == 0 || info.Pid == root)) app.WindowTitle = info.WindowTitle;
+        }
+        return new List<AudioProcessInfo>(apps.Values);
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct PROCESSENTRY32
+    {
+        public uint dwSize, cntUsage, th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID, cntThreads, th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+    }
+
+    [DllImport("kernel32.dll")] private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32FirstW(IntPtr snapshot, ref PROCESSENTRY32 entry);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32NextW(IntPtr snapshot, ref PROCESSENTRY32 entry);
+
+    private static Dictionary<uint, uint> GetParentProcessIds()
+    {
+        var map = new Dictionary<uint, uint>();
+        IntPtr snapshot = CreateToolhelp32Snapshot(2 /* TH32CS_SNAPPROCESS */, 0);
+        if (snapshot == new IntPtr(-1)) return map;
+        try
+        {
+            var entry = new PROCESSENTRY32 { dwSize = (uint)Marshal.SizeOf<PROCESSENTRY32>() };
+            for (bool ok = Process32FirstW(snapshot, ref entry); ok; ok = Process32NextW(snapshot, ref entry))
+            {
+                map[entry.th32ProcessID] = entry.th32ParentProcessID;
+            }
+        }
+        finally
+        {
+            CloseHandle(snapshot);
+        }
+        return map;
+    }
+
+    /// <summary>"Google Chrome" rather than "chrome.exe".</summary>
+    private static string GetFriendlyName(string? exePath, string processName)
+    {
+        try
+        {
+            if (exePath != null)
+            {
+                string? description = FileVersionInfo.GetVersionInfo(exePath).FileDescription;
+                if (!string.IsNullOrWhiteSpace(description)) return description.Trim();
+            }
+        }
+        catch { }
+        return Path.GetFileNameWithoutExtension(processName);
+    }
+
+    /// <summary>False once the process has exited.</summary>
+    public static bool IsRunning(uint pid)
+    {
+        try
+        {
+            using var proc = Process.GetProcessById((int)pid);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     private static string GetProcessNameByPid(uint pid)

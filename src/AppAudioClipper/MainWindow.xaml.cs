@@ -30,6 +30,11 @@ public partial class MainWindow : Window
             DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));  // DWMWA_BORDER_COLOR
         };
 
+        // Fit small screens (1080p at 150% scaling leaves about 670 units of height)
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        SetUpShell(); // tray icon and global hotkeys
+
         // Red dot over the taskbar icon while a recording is running, so it's visible when minimised
         DataContextChanged += (s, e) => HookRecordingOverlay();
         HookRecordingOverlay();

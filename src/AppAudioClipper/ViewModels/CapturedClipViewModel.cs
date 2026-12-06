@@ -2,11 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using AppAudioClipper.Core.Models;
 
 namespace AppAudioClipper.ViewModels;
+
+public enum ClipEdit
+{
+    TrimStart,
+    TrimEnd,
+    Split,
+    MergeWithNext
+}
 
 public partial class CapturedClipViewModel : ObservableObject
 {
@@ -26,6 +35,23 @@ public partial class CapturedClipViewModel : ObservableObject
     [ObservableProperty]
     private bool _isPlaying;
 
+    [ObservableProperty]
+    private bool _isExported;
+
+    /// <summary>Playhead, 0..1 of the clip. Playback starts here and edits cut here.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CursorOffset), nameof(HasCursor), nameof(CursorText))]
+    private double _cursorFraction;
+
+    /// <summary>On-screen width of the mini waveform (64 bars of 2 px with 0.6 px margins).</summary>
+    public const double WaveformWidth = 204.8;
+
+    public double CursorOffset => CursorFraction * WaveformWidth;
+    public bool HasCursor => CursorFraction > 0;
+    public string CursorText => TimeSpan.FromMilliseconds(CursorFraction * DurationMs).ToString(@"m\:ss\.f");
+
+    private DispatcherTimer? _cursorTimer;
+
     public Guid Id => Model.Id;
     public int Index => Model.Index;
     public string DefaultName => Model.DefaultName;
@@ -39,6 +65,7 @@ public partial class CapturedClipViewModel : ObservableObject
 
     public event EventHandler? PlaybackRequested;
     public event EventHandler? DeleteRequested;
+    public event EventHandler<ClipEdit>? EditRequested;
 
     public CapturedClipViewModel(CapturedClip model)
     {
@@ -96,14 +123,33 @@ public partial class CapturedClipViewModel : ObservableObject
             if (_player == null)
             {
                 _player = new MediaPlayer();
-                _player.MediaEnded += (s, e) => IsPlaying = false;
-                _player.MediaFailed += (s, e) => IsPlaying = false;
+                _player.MediaEnded += (s, e) =>
+                {
+                    StopCursorTimer();
+                    CursorFraction = 0;
+                    IsPlaying = false;
+                };
+                _player.MediaFailed += (s, e) =>
+                {
+                    StopCursorTimer();
+                    IsPlaying = false;
+                };
                 _player.Open(new Uri(TempFilePath));
             }
 
-            _player.Position = TimeSpan.Zero;
+            _player.Position = TimeSpan.FromMilliseconds(CursorFraction < 0.99 ? CursorFraction * DurationMs : 0);
             _player.Play();
             IsPlaying = true;
+
+            _cursorTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background,
+                (_, _) =>
+                {
+                    if (IsPlaying && _player != null && DurationMs > 0)
+                    {
+                        CursorFraction = Math.Clamp(_player.Position.TotalMilliseconds / DurationMs, 0, 1);
+                    }
+                }, Dispatcher.CurrentDispatcher);
+            _cursorTimer.Start();
         }
         catch
         {
@@ -111,8 +157,26 @@ public partial class CapturedClipViewModel : ObservableObject
         }
     }
 
+    private void StopCursorTimer() => _cursorTimer?.Stop();
+
+    /// <summary>Moves the playhead there and plays from it.</summary>
+    public void SeekAndPlay(double fraction)
+    {
+        Stop();
+        CursorFraction = Math.Clamp(fraction, 0, 1);
+        Play();
+    }
+
+    [RelayCommand]
+    public void Edit(ClipEdit edit)
+    {
+        Stop();
+        EditRequested?.Invoke(this, edit);
+    }
+
     public void Stop()
     {
+        StopCursorTimer();
         try
         {
             _player?.Stop();

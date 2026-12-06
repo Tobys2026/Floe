@@ -164,6 +164,13 @@ class Program
             vm.Undo();
             Assert(vm.Clips.Count == 2 && vm.Clips[0].TempFilePath == first, "Undo walks back through every edit");
             Assert(ClipRecovery.LoadClips(dir).Count == 2, "Crash recovery sees only the clips still in the list");
+
+            vm.Clips[0].TrimToRange(250, 750);
+            Assert(vm.Clips.Count == 2 && vm.Clips[0].DurationMs == 500, "Range trim cuts both ends");
+            vm.Undo();
+            Assert(vm.Clips[0].TempFilePath == first && !vm.CanUndo, "Range trim is a single undo step");
+            vm.Clips[0].TrimToRange(0, vm.Clips[0].DurationMs + 1);
+            Assert(vm.Clips[0].TempFilePath == first && !vm.CanUndo, "Range trim of the whole clip does nothing");
         }
         finally
         {

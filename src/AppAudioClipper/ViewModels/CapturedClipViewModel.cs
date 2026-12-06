@@ -14,7 +14,9 @@ public enum ClipEdit
     TrimStart,
     TrimEnd,
     Split,
-    MergeWithNext
+    MergeWithNext,
+    /// <summary>Keep only <see cref="CapturedClipViewModel.TrimRange"/>.</summary>
+    TrimToRange
 }
 
 public partial class CapturedClipViewModel : ObservableObject
@@ -51,6 +53,12 @@ public partial class CapturedClipViewModel : ObservableObject
     public string CursorText => TimeSpan.FromMilliseconds(CursorFraction * DurationMs).ToString(@"m\:ss\.f");
 
     private DispatcherTimer? _cursorTimer;
+
+    /// <summary>No edit leaves a piece shorter than this.</summary>
+    public const long MinPieceMs = 50;
+
+    /// <summary>The part to keep when <see cref="ClipEdit.TrimToRange"/> is requested.</summary>
+    public (long FromMs, long ToMs) TrimRange { get; private set; }
 
     public Guid Id => Model.Id;
     public int Index => Model.Index;
@@ -172,6 +180,13 @@ public partial class CapturedClipViewModel : ObservableObject
     {
         Stop();
         EditRequested?.Invoke(this, edit);
+    }
+
+    /// <summary>Trims both ends in one edit, so one undo brings both back.</summary>
+    public void TrimToRange(long fromMs, long toMs)
+    {
+        TrimRange = (fromMs, toMs);
+        Edit(ClipEdit.TrimToRange);
     }
 
     public void Stop()

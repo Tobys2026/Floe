@@ -12,8 +12,6 @@ namespace AppAudioClipper.ViewModels;
 /// <summary>Delete, rename, trim, split and merge in the review list, all undoable.</summary>
 public partial class MainViewModel
 {
-    private const long MinEditPieceMs = 50;
-
     private readonly Stack<Action> _undo = new();
 
     public bool CanUndo => _undo.Count > 0;
@@ -100,10 +98,17 @@ public partial class MainViewModel
         if (index < 0 || IsExporting || IsSessionActive) return;
 
         long cursor = (long)(clip.CursorFraction * clip.DurationMs);
-        if (edit != ClipEdit.MergeWithNext &&
-            (cursor < MinEditPieceMs || cursor > clip.DurationMs - MinEditPieceMs))
+        const long minPiece = CapturedClipViewModel.MinPieceMs;
+        if (edit is ClipEdit.TrimStart or ClipEdit.TrimEnd or ClipEdit.Split &&
+            (cursor < minPiece || cursor > clip.DurationMs - minPiece))
         {
             StatusMessage = "Click the clip's waveform first to choose where to cut.";
+            return;
+        }
+        var (from, to) = clip.TrimRange;
+        if (edit == ClipEdit.TrimToRange && (to - from < minPiece || (from <= 0 && to >= clip.DurationMs)))
+        {
+            StatusMessage = "Move a trim handle first to choose what to keep.";
             return;
         }
         if (edit == ClipEdit.MergeWithNext && index == Clips.Count - 1)
@@ -135,6 +140,9 @@ public partial class MainViewModel
                     break;
                 case ClipEdit.TrimEnd:
                     add.Add(Cut(0, cursor, clip.CustomName));
+                    break;
+                case ClipEdit.TrimToRange:
+                    add.Add(Cut(from, to, clip.CustomName));
                     break;
                 case ClipEdit.Split:
                     add.Add(Cut(0, cursor, $"{clip.CustomName} (1)"));

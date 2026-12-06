@@ -24,6 +24,12 @@ public static class WavEdit
     public static Format ReadFormat(string path)
     {
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return ReadFormat(fs, path);
+    }
+
+    /// <summary>Reads the header from an open file and leaves the stream at the first sample.</summary>
+    internal static Format ReadFormat(FileStream fs, string path)
+    {
         var header = new byte[HeaderSize];
         fs.ReadExactly(header);
         int channels = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(22));

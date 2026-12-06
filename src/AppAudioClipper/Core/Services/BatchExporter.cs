@@ -154,7 +154,7 @@ public class BatchExporter
 
             try
             {
-                WriteAs(clip.TempFilePath, destPath, format);
+                WriteAs(clip.TempFilePath, destPath, format, clip.EffectiveName);
                 result.ExportedFiles.Add(destPath);
                 result.ExportedCount++;
                 result.ExportedClipIds.Add(clip.Id);
@@ -172,7 +172,7 @@ public class BatchExporter
         return result;
     }
 
-    private static void WriteAs(string source, string destination, ExportFormat format)
+    private static void WriteAs(string source, string destination, ExportFormat format, string name)
     {
         if (format == ExportFormat.Wav24)
         {
@@ -189,7 +189,8 @@ public class BatchExporter
             }
             else
             {
-                TranscodeAsync(source, destination, format).GetAwaiter().GetResult();
+                // Task.Run: waiting on the UI thread for work that resumes on the UI thread would deadlock
+                Task.Run(() => TranscodeAsync(source, destination, format, name)).GetAwaiter().GetResult();
             }
         }
         catch
@@ -207,7 +208,7 @@ public class BatchExporter
     }
 
     /// <summary>MP3 / FLAC through the encoders built into Windows, then artist and title tags.</summary>
-    private static async Task TranscodeAsync(string source, string destination, ExportFormat format)
+    private static async Task TranscodeAsync(string source, string destination, ExportFormat format, string name)
     {
         var input = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(source));
         var folder = await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(Path.GetFullPath(destination))!);
@@ -237,7 +238,7 @@ public class BatchExporter
         try
         {
             var tags = await output.Properties.GetMusicPropertiesAsync();
-            var (artist, title) = SplitArtistTitle(Path.GetFileNameWithoutExtension(destination));
+            var (artist, title) = SplitArtistTitle(name);
             tags.Title = title;
             if (artist.Length > 0) tags.Artist = artist;
             await tags.SavePropertiesAsync();
@@ -260,7 +261,22 @@ public class BatchExporter
 
         try
         {
-            Directory.Delete(sessionTempDir, recursive: true);
+            // Audio first: the media player lets go of a file a moment late. If one can't be deleted, keep the
+            // folder and mark that file, so recovery doesn't offer it again and removes it next launch.
+            bool locked = false;
+            foreach (var wav in Directory.GetFiles(sessionTempDir, "*.wav"))
+            {
+                try
+                {
+                    File.Delete(wav);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    locked = true;
+                    File.WriteAllText(ClipRecovery.DeletedMarkerPath(wav), string.Empty);
+                }
+            }
+            if (!locked) Directory.Delete(sessionTempDir, recursive: true);
         }
         catch
         {

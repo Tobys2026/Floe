@@ -1,0 +1,24 @@
+DRAFT - have a lawyer review this and fill in every [BRACKETED] item before selling.
+
+Floe End User Licence Agreement
+
+1. Licence. [PUBLISHER NAME] grants you a non-exclusive, non-transferable licence to install and use Floe
+   on [NUMBER] computers that you own or control. Floe is licensed, not sold.
+
+2. Restrictions. You may not resell, rent or redistribute Floe, or remove its notices. Nothing here limits
+   rights you have under applicable law that cannot be waived.
+
+3. Your recordings. You are responsible for what you record. Only record audio you have the right to record,
+   and follow copyright law, consent laws for recording people, and the terms of the services you use.
+
+4. No warranty. Floe is provided "as is", without warranties of any kind, to the extent the law allows.
+   Keep your own backups of important recordings.
+
+5. Limit of liability. To the extent the law allows, [PUBLISHER NAME] is not liable for indirect or
+   consequential loss, and total liability is limited to the amount you paid for Floe.
+
+6. Refunds. [REFUND POLICY]
+
+7. Governing law. [COUNTRY / STATE]
+
+Contact: [SUPPORT EMAIL]

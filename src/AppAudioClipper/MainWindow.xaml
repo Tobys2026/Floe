@@ -931,9 +931,13 @@
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource TabStyle}">
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasClips}" Value="False">
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasClips}" Value="False" />
+                                            <Condition Binding="{Binding CanUndo}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
                                         <Setter Property="IsEnabled" Value="False" />
-                                    </DataTrigger>
+                                    </MultiDataTrigger>
                                     <DataTrigger Binding="{Binding IsSessionActive}" Value="True">
                                         <Setter Property="IsEnabled" Value="False" />
                                         <Setter Property="ToolTip" Value="Stop recording to review clips" />
@@ -1022,7 +1026,7 @@
                         <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Margin="2,8,0,0">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
-                                    <Setter Property="Text" Value="1. Pick the app   2. Press record (Ctrl+Alt+R works from any app)   3. Review and export" />
+                                    <Setter Property="Text" Value="1. Pick the app   2. Press record (Ctrl+Shift+F9 works from any app)   3. Review and export" />
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <MultiDataTrigger>
@@ -1388,7 +1392,7 @@
                             </StackPanel>
 
                             <Button Grid.Column="2" Content="Split now" HorizontalAlignment="Left" Margin="24,0,0,0"
-                                    ToolTip="End this clip here (Ctrl+Alt+S)" Command="{Binding SplitNowCommand}"
+                                    ToolTip="End this clip here (Ctrl+Shift+F10)" Command="{Binding SplitNowCommand}"
                                     Visibility="{Binding IsSessionActive, Converter={StaticResource BoolToVis}}"
                                     Style="{StaticResource GhostButtonStyle}" />
 

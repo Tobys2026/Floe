@@ -10,13 +10,13 @@
 
         <TextBlock Text="Keyboard shortcuts" FontWeight="SemiBold" />
         <TextBlock Margin="0,6,0,16" TextWrapping="Wrap">
-            Ctrl+Alt+R: start or stop recording (from any app)<LineBreak />
-            Ctrl+Alt+S: split the current clip (from any app)<LineBreak />
+            Ctrl+Shift+F9: start or stop recording (from any app)<LineBreak />
+            Ctrl+Shift+F10: split the current clip (from any app)<LineBreak />
             Ctrl+R: start or stop recording<LineBreak />
             Ctrl+E: export selected clips<LineBreak />
             Ctrl+Z: undo delete, rename or edit<LineBreak />
             Ctrl+Space: play or stop the focused clip<LineBreak />
-            Ctrl+Delete: delete the focused clip<LineBreak />
+            Ctrl+Delete: delete the focused clip (outside the name box)<LineBreak />
             Enter / ↓ / ↑: move between clip names
         </TextBlock>
 

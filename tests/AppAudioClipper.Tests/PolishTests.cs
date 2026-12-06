@@ -146,6 +146,23 @@ public class PolishTests : IDisposable
     }
 
     [Fact]
+    public void Cleanup_NeverResurrectsALockedClip()
+    {
+        string locked = WriteClip("raw_clip_0001.wav", 1);
+        WriteClip("raw_clip_0002.wav", 1);
+
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) // like a player
+        {
+            BatchExporter.CleanupSessionDirectory(_dir);
+        }
+
+        Assert.Empty(ClipRecovery.LoadClips(_dir, out bool hadErrors));
+        Assert.False(hadErrors); // so the next launch removes the folder
+        BatchExporter.CleanupSessionDirectory(_dir);
+        Assert.False(Directory.Exists(_dir));
+    }
+
+    [Fact]
     public void SplitNow_EndsTheClip_AndTheNextSoundStartsAnother()
     {
         using var dsp = new AudioDspProcessor(_dir) { BitsPerSample = 24 };

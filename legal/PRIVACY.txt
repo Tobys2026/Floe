@@ -1,0 +1,16 @@
+DRAFT - fill in the [BRACKETED] items and have it reviewed before selling.
+
+Floe Privacy Statement
+
+Floe does not collect, send or sell any data. It has no account, no analytics and no network features.
+
+Stored only on your computer:
+  - Settings and logs: %LocalAppData%\AppAudioClipper (logs can contain app names, clip names and file paths)
+  - Unexported recordings: %TEMP%\AppAudioClipper
+  - Exported recordings: the folder you choose
+
+"Export diagnostics" creates a zip file on your computer. It is shared only if you send it yourself.
+
+[IF YOU SELL THROUGH A STORE OR PAYMENT PROVIDER, DESCRIBE WHAT THEY COLLECT HERE.]
+
+Contact: [PUBLISHER NAME], [SUPPORT EMAIL]

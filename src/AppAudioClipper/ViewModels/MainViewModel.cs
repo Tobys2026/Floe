@@ -481,6 +481,9 @@ public partial class MainViewModel : ObservableObject
             StopMonitoringOnly();
         }
 
+        // Read once: the selection can change while we await
+        var target = SelectedProcess;
+
         // The previous session's files are only deleted once the new capture is really running
         string previousSessionDir = _currentSessionDir;
         try
@@ -505,11 +508,10 @@ public partial class MainViewModel : ObservableObject
             // 2b. Optional: follow the app's "now playing" info to split and name clips per song
             if (UseTrackDetection)
             {
-                await StartTrackMonitorAsync(SelectedProcess.ProcessName, _dspProcessor);
+                await StartTrackMonitorAsync(target.ProcessName, _dspProcessor);
             }
 
             // 3. Initialize & Start WASAPI Capture
-            var target = SelectedProcess;
             _captureEngine = new ProcessLoopbackCapture(target.Pid, _dspProcessor);
             _captureEngine.CaptureError += OnCaptureError;
             _captureEngine.DropoutDetected += OnDropoutDetected;
@@ -809,6 +811,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         _isStarting = true;
+        var target = SelectedProcess;
         try
         {
             // Kept separate from _currentSessionDir so monitoring never clobbers a recorded session awaiting review
@@ -823,14 +826,14 @@ public partial class MainViewModel : ObservableObject
             };
 
             _dspProcessor.MeterUpdated += OnMeterUpdated;
-            _captureEngine = new ProcessLoopbackCapture(SelectedProcess.Pid, _dspProcessor);
+            _captureEngine = new ProcessLoopbackCapture(target.Pid, _dspProcessor);
             _captureEngine.CaptureError += OnCaptureError;
             await _captureEngine.StartAsync();
 
             IsMonitoringOnly = true;
-            RememberCapturedApp(SelectedProcess);
+            RememberCapturedApp(target);
             _sessionTimer.Start();
-            StatusMessage = $"Live monitoring audio from {SelectedProcess.DisplayName}...";
+            StatusMessage = $"Live monitoring audio from {target.DisplayName}...";
         }
         catch (Exception ex)
         {

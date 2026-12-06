@@ -33,7 +33,7 @@ public partial class MainViewModel
     [RelayCommand]
     public void Undo()
     {
-        if (IsExporting || IsSessionActive || _undo.Count == 0) return;
+        if (!IsReviewing || IsExporting || _undo.Count == 0) return;
         _undo.Pop()();
         OnPropertyChanged(nameof(CanUndo));
         StatusMessage = "Undone.";

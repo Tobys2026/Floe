@@ -138,6 +138,7 @@ class Program
             Assert(vm.IsSessionActive && !vm.IsReviewing, "Review tab never ends a recording");
             vm.IsSessionActive = false;
 
+            vm.IsReviewing = true;
             string first = vm.Clips[0].TempFilePath;
             vm.Clips[0].Delete();
             Assert(vm.Clips.Count == 1 && File.Exists(first), "Delete keeps the audio for undo");

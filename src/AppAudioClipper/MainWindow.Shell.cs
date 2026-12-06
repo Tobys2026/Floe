@@ -14,7 +14,9 @@ namespace AppAudioClipper;
 public partial class MainWindow
 {
     private const int WM_HOTKEY = 0x0312;
-    private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
+    // Function keys on purpose: Ctrl+Alt+letter is AltGr on many keyboards and would block typing characters
+    private const uint MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
+    private const uint VK_F9 = 0x78, VK_F10 = 0x79;
     private const int RecordHotkey = 1, SplitHotkey = 2;
 
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
@@ -30,9 +32,13 @@ public partial class MainWindow
         {
             var hwnd = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(hwnd)?.AddHook(OnWindowMessage);
-            bool ok = RegisterHotKey(hwnd, RecordHotkey, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'R');
-            ok &= RegisterHotKey(hwnd, SplitHotkey, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'S');
-            if (!ok) App.Log("A global hotkey is already used by another program.");
+            bool ok = RegisterHotKey(hwnd, RecordHotkey, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F9);
+            ok &= RegisterHotKey(hwnd, SplitHotkey, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F10);
+            if (!ok)
+            {
+                App.Log("A global hotkey is already used by another program.");
+                if (Vm is { } vm) vm.AlertText = "Another program is using Ctrl+Shift+F9 or F10, so that hotkey won't work in Floe.";
+            }
             CreateTrayIcon();
         };
 
@@ -79,9 +85,14 @@ public partial class MainWindow
             using var stream = Application.GetResourceStream(new Uri("pack://application:,,,/Floe;component/Assets/Floe.ico")).Stream;
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("Open Floe", null, (_, _) => ShowFromTray());
-            menu.Items.Add("Start / stop recording\tCtrl+Alt+R", null, (_, _) => ToggleRecordingFromOutside());
-            menu.Items.Add("Split clip now\tCtrl+Alt+S", null, (_, _) => Vm?.SplitNow());
-            menu.Items.Add("Exit", null, (_, _) => Close());
+            menu.Items.Add("Start / stop recording\tCtrl+Shift+F9", null, (_, _) => ToggleRecordingFromOutside());
+            menu.Items.Add("Split clip now\tCtrl+Shift+F10", null, (_, _) => Vm?.SplitNow());
+            menu.Items.Add("Exit", null, (_, _) =>
+            {
+                if (MainViewModel.IsShowingDialog) return;
+                ShowFromTray(); // so the "unexported clips" question is visible
+                Close();
+            });
 
             _tray = new Forms.NotifyIcon
             {
@@ -136,7 +147,7 @@ public partial class MainWindow
             clip.TogglePlay();
             e.Handled = true;
         }
-        else if (e.Key == Key.Delete)
+        else if (e.Key == Key.Delete && e.OriginalSource is not TextBox)
         {
             clip.Delete();
             e.Handled = true;

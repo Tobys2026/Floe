@@ -16,19 +16,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        // Blend the title bar into the dark window (dark mode: Windows 10 20H1+; colours: Windows 11). Ignored if unsupported.
-        SourceInitialized += (s, e) =>
-        {
-            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-            int dark = 1;
-            DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));   // DWMWA_USE_IMMERSIVE_DARK_MODE
-            int caption = 0x201710;                                    // COLORREF (BGR) for #101720
-            DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int)); // DWMWA_CAPTION_COLOR
-            int text = 0xFAF1E8;                                       // #E8F1FA
-            DwmSetWindowAttribute(hwnd, 36, ref text, sizeof(int));    // DWMWA_TEXT_COLOR
-            int border = 0x372A1E;                                     // #1E2A37
-            DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));  // DWMWA_BORDER_COLOR
-        };
+        ThemedDialog.ApplyDarkTitleBar(this);
 
         // Fit small screens (1080p at 150% scaling leaves about 670 units of height)
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
@@ -95,9 +83,6 @@ public partial class MainWindow : Window
         TaskbarItemInfo.Overlay = recording ? (ImageSource)FindResource("RecordingOverlay") : null;
         TaskbarItemInfo.Description = recording ? "Floe: recording" : "Floe";
     }
-
-    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
     private void ClipNameBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {

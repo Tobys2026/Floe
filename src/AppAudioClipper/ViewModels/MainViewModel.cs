@@ -361,18 +361,16 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// MessageBox owned by the main window: centred over the app and kept with it, rather than an ownerless box
-    /// that can end up behind other windows. A failed show returns <see cref="MessageBoxResult.None"/>.
+    /// Dialog owned by the main window: centred over the app and kept with it, rather than an ownerless box
+    /// that can end up behind other windows. Closing it without choosing returns <see cref="MessageBoxResult.None"/>.
     /// </summary>
-    private static MessageBoxResult ShowMessage(string text, string caption, MessageBoxButton button, MessageBoxImage icon)
+    private static MessageBoxResult ShowMessage(string text, string caption, MessageBoxButton button, MessageBoxImage icon,
+        string yes = "Yes", string no = "No", MessageBoxResult destructive = MessageBoxResult.None)
     {
-        var owner = Application.Current?.MainWindow;
         IsShowingDialog = true;
         try
         {
-            return owner is { IsLoaded: true, IsVisible: true }
-                ? MessageBox.Show(owner, text, caption, button, icon)
-                : MessageBox.Show(text, caption, button, icon);
+            return ThemedDialog.Show(Application.Current?.MainWindow, text, caption, button, icon, yes, no, destructive);
         }
         finally
         {
@@ -471,7 +469,8 @@ public partial class MainViewModel : ObservableObject
         {
             var answer = ShowMessage(
                 $"You have {pending} clip(s) from the previous session that haven't been exported.\n\nStarting a new recording will delete them. Continue?",
-                "Unexported Clips", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                "Unexported Clips", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                yes: "Delete them", no: "Keep", destructive: MessageBoxResult.Yes);
             if (answer != MessageBoxResult.Yes) return;
         }
 
@@ -871,7 +870,8 @@ public partial class MainViewModel : ObservableObject
                 : $"You have {pending} clip(s) that haven't been exported. Closing now will delete them.";
 
         return ShowMessage($"{what}\n\nClose anyway?", "Close Floe",
-            MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+            MessageBoxButton.YesNo, MessageBoxImage.Warning,
+            yes: "Close anyway", no: "Keep open", destructive: MessageBoxResult.Yes) == MessageBoxResult.Yes;
     }
 
     public void Cleanup()
@@ -939,8 +939,9 @@ public partial class MainViewModel : ObservableObject
             int total = loaded.Sum(l => l.Clips.Count);
             App.Log($"Recovery: offering {total} clip(s) from {loaded.Count} folder(s).");
             var answer = ShowMessage(
-                $"Found {total} unexported clip(s) from a previous session that ended unexpectedly.\n\nRecover them for review?",
-                "Recover Recordings", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                $"Found {total} unexported clip(s) from a previous session that ended unexpectedly.\n\nRecover them for review? If you don't, they are deleted for good. Press Esc to decide next time.",
+                "Recover Recordings", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                yes: "Recover", no: "Delete them", destructive: MessageBoxResult.No);
             App.Log($"Recovery: answer = {answer}.");
 
             // Only an explicit "No" throws recordings away. If the prompt closed any other way (or failed to show),
@@ -1114,7 +1115,8 @@ public partial class MainViewModel : ObservableObject
         else
         {
             var open = ShowMessage($"Successfully exported {result.ExportedCount} clip(s) to:\n{targetDir}\n\nOpen the folder now?",
-                "Export Complete", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                "Export Complete", MessageBoxButton.YesNo, MessageBoxImage.Information,
+                yes: "Open folder", no: "Not now");
             if (open == MessageBoxResult.Yes) OpenExportFolder();
         }
     }
@@ -1157,7 +1159,8 @@ public partial class MainViewModel : ObservableObject
         if (IsExporting) return;
 
         var confirm = ShowMessage("Are you sure you want to discard this entire session and all captured clips?",
-            "Discard Session", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            "Discard Session", MessageBoxButton.YesNo, MessageBoxImage.Question,
+            yes: "Discard", no: "Keep", destructive: MessageBoxResult.Yes);
 
         if (confirm != MessageBoxResult.Yes) return;
 

@@ -83,10 +83,10 @@ public partial class MainWindow
         try
         {
             using var stream = Application.GetResourceStream(new Uri("pack://application:,,,/Floe;component/Assets/Floe.ico")).Stream;
-            var menu = new Forms.ContextMenuStrip();
+            var menu = new Forms.ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false };
             menu.Items.Add("Open Floe", null, (_, _) => ShowFromTray());
-            menu.Items.Add("Start / stop recording\tCtrl+Shift+F9", null, (_, _) => ToggleRecordingFromOutside());
-            menu.Items.Add("Split clip now\tCtrl+Shift+F10", null, (_, _) => Vm?.SplitNow());
+            AddMenuItem(menu, "Start / stop recording", "Ctrl+Shift+F9", ToggleRecordingFromOutside);
+            AddMenuItem(menu, "Split clip now", "Ctrl+Shift+F10", () => Vm?.SplitNow());
             menu.Items.Add("Exit", null, (_, _) =>
             {
                 if (MainViewModel.IsShowingDialog) return;
@@ -124,6 +124,43 @@ public partial class MainWindow
         catch (Exception ex)
         {
             App.Log($"Tray icon unavailable: {ex}");
+        }
+    }
+
+    private static void AddMenuItem(Forms.ContextMenuStrip menu, string text, string shortcut, Action click) =>
+        menu.Items.Add(new Forms.ToolStripMenuItem(text, null, (_, _) => click()) { ShortcutKeyDisplayString = shortcut });
+
+    /// <summary>The Theme.xaml menu colours for the WinForms tray menu.</summary>
+    private sealed class DarkMenuRenderer : Forms.ToolStripProfessionalRenderer
+    {
+        public DarkMenuRenderer() : base(new Colors()) => RoundedEdges = false;
+
+        protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = System.Drawing.Color.FromArgb(0xE8, 0xF1, 0xFA);
+            base.OnRenderItemText(e);
+        }
+
+        // Drawn here: the stock renderer ignores the colour table for the highlight and uses a light blue
+        protected override void OnRenderMenuItemBackground(Forms.ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected)
+            {
+                base.OnRenderMenuItemBackground(e);
+                return;
+            }
+            using var brush = new System.Drawing.SolidBrush(Colors.Hover);
+            e.Graphics.FillRectangle(brush, 2, 0, e.Item.Width - 4, e.Item.Height);
+        }
+
+        private sealed class Colors : Forms.ProfessionalColorTable
+        {
+            private static readonly System.Drawing.Color Back = System.Drawing.Color.FromArgb(0x14, 0x1E, 0x29);
+            public static readonly System.Drawing.Color Hover = System.Drawing.Color.FromArgb(0x26, 0x37, 0x4A);
+            private static readonly System.Drawing.Color Edge = System.Drawing.Color.FromArgb(0x2B, 0x3A, 0x4B);
+
+            public override System.Drawing.Color ToolStripDropDownBackground => Back;
+            public override System.Drawing.Color MenuBorder => Edge;
         }
     }
 

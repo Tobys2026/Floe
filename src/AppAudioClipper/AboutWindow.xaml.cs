@@ -11,6 +11,8 @@ public partial class AboutWindow : Window
     public AboutWindow()
     {
         InitializeComponent();
+        ThemedDialog.ApplyDarkTitleBar(this);
+        MaxHeight = SystemParameters.WorkArea.Height;
         VersionText.Text = $"Version {App.Version}";
     }
 
@@ -26,12 +28,12 @@ public partial class AboutWindow : Window
         try
         {
             Diagnostics.Export(dialog.FileName, App.LogDir);
-            MessageBox.Show(this, $"Saved to {dialog.FileName}", "Floe");
+            ThemedDialog.Show(this, $"Saved to {dialog.FileName}", "Floe");
         }
         catch (Exception ex)
         {
             App.Log($"Diagnostics export failed: {ex}");
-            MessageBox.Show(this, $"Couldn't save diagnostics: {ex.Message}", "Floe", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedDialog.Show(this, $"Couldn't save diagnostics: {ex.Message}", "Floe", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -43,7 +45,7 @@ public partial class AboutWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Couldn't open the folder: {ex.Message}", "Floe", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedDialog.Show(this, $"Couldn't open the folder: {ex.Message}", "Floe", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 }

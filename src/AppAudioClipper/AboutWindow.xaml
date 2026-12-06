@@ -1,34 +1,74 @@
 <Window x:Class="AppAudioClipper.AboutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="About Floe" Width="460" SizeToContent="Height" ResizeMode="NoResize"
+        Title="About Floe" Width="480" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
-    <StackPanel Margin="24">
-        <TextBlock Text="Floe" FontSize="22" FontWeight="SemiBold" />
-        <TextBlock x:Name="VersionText" Margin="0,2,0,16" />
+        Background="{StaticResource WindowBrush}" Foreground="{StaticResource PrimaryTextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True"
+        AutomationProperties.IsDialog="True">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="22">
+            <TextBlock Text="Floe" FontFamily="{StaticResource DisplayFont}" FontSize="26" FontWeight="SemiBold"
+                       Foreground="{StaticResource AccentBrush}" />
+            <TextBlock x:Name="VersionText" Foreground="{StaticResource SecondaryTextBrush}" Margin="0,0,0,16" />
 
-        <TextBlock Text="Keyboard shortcuts" FontWeight="SemiBold" />
-        <TextBlock Margin="0,6,0,16" TextWrapping="Wrap">
-            Ctrl+Shift+F9: start or stop recording (from any app)<LineBreak />
-            Ctrl+Shift+F10: split the current clip (from any app)<LineBreak />
-            Ctrl+R: start or stop recording<LineBreak />
-            Ctrl+E: export selected clips<LineBreak />
-            Ctrl+Z: undo delete, rename or edit<LineBreak />
-            Ctrl+Space: play or stop the focused clip<LineBreak />
-            Ctrl+Delete: delete the focused clip (outside the name box)<LineBreak />
-            Enter / ↓ / ↑: move between clip names
-        </TextBlock>
+            <Border Style="{StaticResource PanelStyle}" Padding="16,14">
+                <StackPanel>
+                    <TextBlock Text="KEYBOARD SHORTCUTS" Style="{StaticResource MicroLabel}" Margin="0,0,0,6" />
+                    <Grid>
+                        <Grid.Resources>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Margin" Value="0,2" />
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                            </Style>
+                        </Grid.Resources>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Ctrl+Shift+F9" Foreground="{StaticResource AccentBrush}" Margin="0,2,16,2" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="Start or stop recording (from any app)" />
+                        <TextBlock Grid.Row="1" Text="Ctrl+Shift+F10" Foreground="{StaticResource AccentBrush}" Margin="0,2,16,2" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Split the current clip (from any app)" />
+                        <TextBlock Grid.Row="2" Text="Ctrl+R" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Start or stop recording" />
+                        <TextBlock Grid.Row="3" Text="Ctrl+E" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="Export selected clips" />
+                        <TextBlock Grid.Row="4" Text="Ctrl+Z" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="Undo delete, rename or edit" />
+                        <TextBlock Grid.Row="5" Text="Ctrl+Space" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="Play or stop the focused clip" />
+                        <TextBlock Grid.Row="6" Text="Ctrl+Delete" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Text="Delete the focused clip (outside the name box)" />
+                        <TextBlock Grid.Row="7" Text="Enter / ↓ / ↑" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Grid.Row="7" Grid.Column="1" Text="Move between clip names" />
+                    </Grid>
+                </StackPanel>
+            </Border>
 
-        <TextBlock TextWrapping="Wrap" Margin="0,0,0,16">
-            Only record audio you have the right to record. Diagnostics contain logs, which can include app names,
-            clip names and file paths. Nothing is sent anywhere.
-        </TextBlock>
+            <TextBlock TextWrapping="Wrap" Margin="0,14,0,18" Foreground="{StaticResource SecondaryTextBrush}">
+                Only record audio you have the right to record. Diagnostics contain logs, which can include app names,
+                clip names and file paths. Nothing is sent anywhere.
+            </TextBlock>
 
-        <WrapPanel>
-            <Button Content="Export diagnostics…" Padding="10,4" Margin="0,0,8,0" Click="Diagnostics_Click" />
-            <Button Content="Licence and notices" Padding="10,4" Margin="0,0,8,0" Click="Legal_Click" />
-            <Button Content="Close" Padding="18,4" IsCancel="True" IsDefault="True" />
-        </WrapPanel>
-    </StackPanel>
+            <DockPanel LastChildFill="False">
+                <Button DockPanel.Dock="Left" Content="Export diagnostics…" Style="{StaticResource GhostButtonStyle}"
+                        Margin="0,0,8,0" Click="Diagnostics_Click" />
+                <Button DockPanel.Dock="Left" Content="Licence and notices" Style="{StaticResource GhostButtonStyle}"
+                        Click="Legal_Click" />
+                <Button DockPanel.Dock="Right" Content="Close" Style="{StaticResource AccentButtonStyle}" Height="34"
+                        MinWidth="86" IsCancel="True" IsDefault="True" />
+            </DockPanel>
+        </StackPanel>
+    </ScrollViewer>
 </Window>

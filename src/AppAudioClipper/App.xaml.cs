@@ -64,8 +64,7 @@ public partial class App : Application
             _singleInstanceMutex = null;
             if (!ActivateExistingInstance())
             {
-                MessageBox.Show("Floe is already running. Switch to the open window to continue.",
-                    "Floe", MessageBoxButton.OK, MessageBoxImage.Information);
+                ThemedDialog.Show(null, "Floe is already running. Switch to the open window to continue.", "Floe");
             }
             Shutdown(0);
             return;
@@ -96,7 +95,7 @@ public partial class App : Application
             if (!_errorDialogShown)
             {
                 _errorDialogShown = true;
-                MessageBox.Show(
+                ThemedDialog.Show(null,
                     $"An unexpected error occurred:{Environment.NewLine}{Environment.NewLine}{args.Exception.Message}{Environment.NewLine}{Environment.NewLine}Your recordings have not been affected. " +
                     "Details were written to the log folder.",
                     "Floe", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -125,7 +124,7 @@ public partial class App : Application
         {
             string fatalMsg = $"Fatal error creating or displaying MainWindow:\n\n{ex}";
             Log(fatalMsg);
-            MessageBox.Show(fatalMsg, "Floe - Startup Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedDialog.Show(null, fatalMsg, "Floe - Startup Error", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }
